@@ -81,7 +81,48 @@ class _HomeScreenState extends State<HomeScreen> {
     });
   }
 
-  void _quickAddCalories(double calories) {
+  Future<void> _addCalories() async {
+    final controller = TextEditingController();
+    String? errorText;
+    final calories = await showDialog<double>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('Add calories'),
+          content: TextField(
+            controller: controller,
+            autofocus: true,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: 'Calories (kcal)',
+              errorText: errorText,
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () {
+                final amount = double.tryParse(controller.text.trim());
+                if (amount == null || !amount.isFinite || amount <= 0) {
+                  setDialogState(() {
+                    errorText = 'Enter a finite amount greater than 0.';
+                  });
+                  return;
+                }
+                Navigator.pop(context, amount);
+              },
+              child: const Text('Add'),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.dispose();
+    if (calories == null || !mounted) return;
+
     final adjustment = CalorieAdjustment(
       id: 'home-${DateTime.now().microsecondsSinceEpoch}-${_adjustmentSequence++}',
       date: _selectedDate,
@@ -221,7 +262,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onEditCalorieGoal: _editCalorieGoal,
                 onEditNutrientGoal: _editNutrientGoal,
                 onToggleNutrient: _toggleNutrient,
-                onQuickAddCalories: _quickAddCalories,
+                onAddCalories: _addCalories,
                 onAddFood: widget.onAddFood == null
                     ? null
                     : () => _openFood(_selectedDate),
