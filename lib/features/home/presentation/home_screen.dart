@@ -3,6 +3,7 @@ import 'package:macro_tracker/core/data/local_macro_store.dart';
 import 'package:macro_tracker/core/domain/app_settings.dart';
 import 'package:macro_tracker/core/domain/daily_totals.dart';
 import 'package:macro_tracker/features/home/presentation/widgets/home_dashboard.dart';
+import 'package:macro_tracker/features/food_log/presentation/food_diary_screen.dart';
 
 /// Persisted, standalone home screen. Navigation callbacks leave app routing to
 /// the embedding application; all home-owned data remains in [LocalMacroStore].
@@ -254,18 +255,55 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             Expanded(
-              child: HomeDashboard(
-                totals: totals,
-                calorieGoal: _settings.calorieGoal,
-                visibleNutrients: _settings.enabledNutrients,
-                nutrientGoals: _settings.nutrientGoals,
-                onEditCalorieGoal: _editCalorieGoal,
-                onEditNutrientGoal: _editNutrientGoal,
-                onToggleNutrient: _toggleNutrient,
-                onAddCalories: _addCalories,
-                onAddFood: widget.onAddFood == null
-                    ? null
-                    : () => _openFood(_selectedDate),
+              child: SingleChildScrollView(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    HomeDashboard(
+                      totals: totals,
+                      calorieGoal: _settings.calorieGoal,
+                      visibleNutrients: _settings.enabledNutrients,
+                      nutrientGoals: _settings.nutrientGoals,
+                      onEditCalorieGoal: _editCalorieGoal,
+                      onEditNutrientGoal: _editNutrientGoal,
+                      onToggleNutrient: _toggleNutrient,
+                      onAddCalories: _addCalories,
+                      onAddFood: widget.onAddFood == null
+                          ? null
+                          : () => _openFood(_selectedDate),
+                    ),
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              'Food log',
+                              style: Theme.of(context).textTheme.titleLarge,
+                            ),
+                          ),
+                          TextButton.icon(
+                            key: const Key('home-food-log-add'),
+                            onPressed: widget.onAddFood == null
+                                ? null
+                                : () => _openFood(_selectedDate),
+                            icon: const Icon(Icons.add),
+                            label: const Text('Add food'),
+                          ),
+                        ],
+                      ),
+                    ),
+                    FoodDiaryScreen(
+                      store: widget.store,
+                      selectedDate: _selectedDate,
+                      embedded: true,
+                      onChanged: () => setState(() {
+                        _foods = widget.store.listFoodEntries();
+                        _adjustments = widget.store.listCalorieAdjustments();
+                      }),
+                    ),
+                  ],
+                ),
               ),
             ),
           ],
