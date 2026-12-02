@@ -1,0 +1,237 @@
+import 'package:flutter/material.dart';
+import 'package:macro_tracker/core/data/local_macro_store.dart';
+import 'package:macro_tracker/core/domain/app_settings.dart';
+import 'package:macro_tracker/core/domain/daily_totals.dart';
+import 'package:macro_tracker/features/home/presentation/widgets/home_dashboard.dart';
+
+/// Persisted, standalone home screen. Navigation callbacks leave app routing to
+/// the embedding application; all home-owned data remains in [LocalMacroStore].
+class HomeScreen extends StatefulWidget {
+  final LocalMacroStore store;
+  final DateTime? initialDate;
+  final ValueChanged<DateTime>? onAddFood;
+  final VoidCallback? onOpenWeightHistory;
+
+  const HomeScreen({
+    super.key,
+    required this.store,
+    this.initialDate,
+    this.onAddFood,
+    this.onOpenWeightHistory,
+  });
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  late DateTime _selectedDate;
+  late AppSettings _settings;
+  late List<FoodLogEntry> _foods;
+  late List<CalorieAdjustment> _adjustments;
+  int _adjustmentSequence = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final date = widget.initialDate ?? DateTime.now();
+    _selectedDate = DateTime(date.year, date.month, date.day);
+    _settings = widget.store.loadSettings() ?? AppSettings();
+    _foods = widget.store.listFoodEntries();
+    _adjustments = widget.store.listCalorieAdjustments();
+  }
+
+  DailyTotals get _totals => DailyTotals.forDay(
+    _selectedDate,
+    foods: _foods,
+    calorieAdjustments: _adjustments,
+  );
+
+  void _selectRelativeDay(int amount) => setState(() {
+    _selectedDate = _selectedDate.add(Duration(days: amount));
+  });
+
+  Future<void> _pickDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime(1900),
+      lastDate: DateTime(2100),
+    );
+    if (date != null && mounted) setState(() => _selectedDate = date);
+  }
+
+  void _quickAddCalories(double calories) {
+    final adjustment = CalorieAdjustment(
+      id: 'home-${DateTime.now().microsecondsSinceEpoch}-${_adjustmentSequence++}',
+      date: _selectedDate,
+      calories: calories,
+    );
+    widget.store.addCalorieAdjustment(adjustment);
+    setState(() => _adjustments = [..._adjustments, adjustment]);
+  }
+
+  void _toggleNutrient(Nutrient nutrient) {
+    final enabled = {..._settings.enabledNutrients};
+    if (!enabled.add(nutrient)) enabled.remove(nutrient);
+    _saveSettings(_settings.withEnabledNutrients(enabled));
+  }
+
+  void _saveSettings(AppSettings settings) {
+    widget.store.saveSettings(settings);
+    setState(() => _settings = settings);
+  }
+
+  Future<void> _editCalorieGoal() => _editGoal(
+    title: 'Calorie goal',
+    current: _settings.calorieGoal,
+    unit: 'kcal',
+    onSave: (value) => _saveSettings(_settings.withCalorieGoal(value)),
+  );
+
+  Future<void> _editNutrientGoal(Nutrient nutrient) => _editGoal(
+    title: '${_nutrientLabel(nutrient)} goal',
+    current: _settings.nutrientGoal(nutrient),
+    unit: 'g',
+    onSave: (value) =>
+        _saveSettings(_settings.withNutrientGoal(nutrient, value)),
+  );
+
+  Future<void> _editGoal({
+    required String title,
+    required double? current,
+    required String unit,
+    required ValueChanged<double?> onSave,
+  }) async {
+    final controller = TextEditingController(
+      text: current == null ? '' : _formatGoal(current),
+    );
+    final value = await showDialog<double?>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(labelText: 'Daily goal ($unit)'),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, -1),
+            child: const Text('Clear'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final text = controller.text.trim();
+              final parsed = text.isEmpty ? null : double.tryParse(text);
+              if (text.isNotEmpty &&
+                  (parsed == null || !parsed.isFinite || parsed < 0)) {
+                return;
+              }
+              Navigator.pop(context, parsed);
+            },
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (value != null && mounted) onSave(value == -1 ? null : value);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final totals = _totals;
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Home'),
+        actions: [
+          IconButton(
+            tooltip: 'Weight history',
+            onPressed: widget.onOpenWeightHistory,
+            icon: const Icon(Icons.monitor_weight_outlined),
+          ),
+        ],
+      ),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8),
+              child: Row(
+                children: [
+                  IconButton(
+                    tooltip: 'Previous day',
+                    onPressed: () => _selectRelativeDay(-1),
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Expanded(
+                    child: TextButton.icon(
+                      onPressed: _pickDate,
+                      icon: const Icon(Icons.calendar_today_outlined),
+                      label: Text(_formatDate(_selectedDate)),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: 'Next day',
+                    onPressed: () => _selectRelativeDay(1),
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: HomeDashboard(
+                totals: totals,
+                calorieGoal: _settings.calorieGoal,
+                visibleNutrients: _settings.enabledNutrients,
+                nutrientGoals: _settings.nutrientGoals,
+                onEditCalorieGoal: _editCalorieGoal,
+                onEditNutrientGoal: _editNutrientGoal,
+                onToggleNutrient: _toggleNutrient,
+                onQuickAddCalories: _quickAddCalories,
+                onAddFood: widget.onAddFood == null
+                    ? null
+                    : () => widget.onAddFood!(_selectedDate),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+String _formatGoal(double value) =>
+    value == value.roundToDouble() ? value.toStringAsFixed(0) : '$value';
+
+String _nutrientLabel(Nutrient nutrient) => switch (nutrient) {
+  Nutrient.fiber => 'Fiber',
+  Nutrient.protein => 'Protein',
+  Nutrient.fat => 'Fat',
+  Nutrient.carbohydrates => 'Carbohydrates',
+};
+
+String _formatDate(DateTime date) {
+  const weekdays = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+  return '${weekdays[date.weekday - 1]}, ${months[date.month - 1]} ${date.day}';
+}
