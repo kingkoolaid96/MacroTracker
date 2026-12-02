@@ -49,30 +49,61 @@ class OpenFoodFactsFoodSearchSource implements FoodSearchSource {
 
   @override
   Future<List<FoodSearchResult>> search(String query) async {
+    final primaryResults = await _searchSearchALicious(query);
+    if (primaryResults != null) return primaryResults;
     try {
-      final uri = Uri.https('world.openfoodfacts.org', '/cgi/search.pl', {
-        'search_terms': query,
-        'search_simple': '1',
-        'action': 'process',
-        'json': '1',
+      return await _searchClassic(query);
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  Future<List<FoodSearchResult>?> _searchSearchALicious(String query) async {
+    try {
+      final uri = Uri.https('search.openfoodfacts.org', '/search', {
+        'q': query,
+        'fields': 'code,product_name,brands,nutriments,serving_size',
+        'page_size': '20',
+        'page': '1',
+        'langs': 'en',
       });
       final response = await client.get(
         uri,
         headers: {'User-Agent': userAgent},
       );
-      if (response.statusCode != 200) return const [];
+      if (response.statusCode != 200) return null;
       final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) return const [];
-      final products = decoded['products'];
-      if (products is! List) return const [];
-      return products
+      if (decoded is! Map<String, dynamic>) return null;
+      final hits = decoded['hits'];
+      if (hits is! List) return null;
+      return hits
           .whereType<Map<String, dynamic>>()
           .map(_mapProduct)
           .whereType<FoodSearchResult>()
           .toList(growable: false);
     } catch (_) {
-      return const [];
+      return null;
     }
+  }
+
+  Future<List<FoodSearchResult>> _searchClassic(String query) async {
+    final uri = Uri.https('world.openfoodfacts.org', '/cgi/search.pl', {
+      'search_terms': query,
+      'search_simple': '1',
+      'action': 'process',
+      'json': '1',
+    });
+    final response = await client.get(uri, headers: {'User-Agent': userAgent});
+    if (response.statusCode != 200) return const [];
+    final decoded = jsonDecode(response.body);
+    if (decoded is! Map<String, dynamic>) return const [];
+    final products = decoded['products'];
+    if (products is! List) return const [];
+    return products
+        .whereType<Map<String, dynamic>>()
+        .map(_mapProduct)
+        .whereType<FoodSearchResult>()
+        .toList(growable: false);
   }
 
   FoodSearchResult? _mapProduct(Map<String, dynamic> product) {
