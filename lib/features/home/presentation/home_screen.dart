@@ -9,7 +9,7 @@ import 'package:macro_tracker/features/home/presentation/widgets/home_dashboard.
 class HomeScreen extends StatefulWidget {
   final LocalMacroStore store;
   final DateTime? initialDate;
-  final ValueChanged<DateTime>? onAddFood;
+  final Future<void> Function(DateTime)? onAddFood;
   final VoidCallback? onOpenWeightHistory;
 
   const HomeScreen({
@@ -59,6 +59,15 @@ class _HomeScreenState extends State<HomeScreen> {
       lastDate: DateTime(2100),
     );
     if (date != null && mounted) setState(() => _selectedDate = date);
+  }
+
+  Future<void> _openFood(DateTime date) async {
+    await widget.onAddFood?.call(date);
+    if (!mounted) return;
+    setState(() {
+      _foods = widget.store.listFoodEntries();
+      _adjustments = widget.store.listCalorieAdjustments();
+    });
   }
 
   void _quickAddCalories(double calories) {
@@ -197,7 +206,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 onQuickAddCalories: _quickAddCalories,
                 onAddFood: widget.onAddFood == null
                     ? null
-                    : () => widget.onAddFood!(_selectedDate),
+                    : () => _openFood(_selectedDate),
               ),
             ),
           ],

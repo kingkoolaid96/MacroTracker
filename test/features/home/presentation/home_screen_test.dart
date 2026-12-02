@@ -97,6 +97,42 @@ void main() {
   });
 
   testWidgets(
+    'reloads persisted food totals after returning from add-food flow',
+    (tester) async {
+      final day = DateTime(2026, 12, 2);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeScreen(
+            store: store,
+            initialDate: day,
+            onAddFood: (_) async {
+              await Future<void>.delayed(const Duration(milliseconds: 10));
+              store.addFoodEntry(
+                FoodLogEntry(
+                  id: 'added-after-navigation',
+                  date: day,
+                  name: 'Meal',
+                  nutrition: const NutritionValues(calories: 120, proteinG: 10),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+
+      await tester.ensureVisible(find.bySemanticsIdentifier('home-add-food'));
+      await tester.pump();
+      await tester.tap(find.bySemanticsIdentifier('home-add-food'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 20));
+      await tester.pump();
+
+      expect(find.text('120 kcal'), findsOneWidget);
+      expect(find.text('10 g · goal not set'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
     'edits goals, toggles nutrient visibility, and invokes explicit callbacks',
     (tester) async {
       final day = DateTime(2026, 12, 2);
@@ -110,7 +146,9 @@ void main() {
           home: HomeScreen(
             store: store,
             initialDate: day,
-            onAddFood: (date) => addedDate = date,
+            onAddFood: (date) async {
+              addedDate = date;
+            },
             onOpenWeightHistory: () => weightOpened = true,
           ),
         ),
