@@ -1,0 +1,160 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive_ce/hive.dart';
+import 'package:macro_tracker/core/data/local_macro_store.dart';
+import 'package:macro_tracker/core/domain/app_settings.dart';
+import 'package:macro_tracker/core/domain/daily_totals.dart';
+import 'package:macro_tracker/features/home/presentation/home_screen.dart';
+
+void main() {
+  late _MemoryBox box;
+  late LocalMacroStore store;
+
+  setUp(() {
+    box = _MemoryBox();
+    store = LocalMacroStore(box);
+  });
+
+  testWidgets('loads selected-day persisted totals into dashboard', (
+    tester,
+  ) async {
+    final day = DateTime(2026, 12, 2);
+    store.saveSettings(
+      AppSettings(
+        calorieGoal: 2000,
+        enabledNutrients: {Nutrient.protein},
+        nutrientGoals: {Nutrient.protein: 100},
+      ),
+    );
+    store.addFoodEntry(
+      FoodLogEntry(
+        id: 'lunch',
+        date: day,
+        name: 'Lunch',
+        nutrition: const NutritionValues(calories: 500, proteinG: 25),
+      ),
+    );
+    store.addCalorieAdjustment(
+      CalorieAdjustment(id: 'extra', date: day, calories: 50),
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(store: store, initialDate: day),
+      ),
+    );
+
+    expect(find.text('550 / 2000 kcal'), findsOneWidget);
+    expect(find.text('25 / 100 g'), findsOneWidget);
+    expect(find.bySemanticsIdentifier('home-protein-meter'), findsOneWidget);
+    expect(find.text('Wed, Dec 2'), findsOneWidget);
+  });
+
+  testWidgets('navigates days and quick-adds calories as a stored adjustment', (
+    tester,
+  ) async {
+    final day = DateTime(2026, 12, 2);
+    store.addFoodEntry(
+      FoodLogEntry(
+        id: 'day-1',
+        date: day,
+        name: 'First',
+        nutrition: const NutritionValues(calories: 200, proteinG: 4),
+      ),
+    );
+    store.addFoodEntry(
+      FoodLogEntry(
+        id: 'day-2',
+        date: day.add(const Duration(days: 1)),
+        name: 'Second',
+        nutrition: const NutritionValues(calories: 300, proteinG: 5),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(store: store, initialDate: day),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Next day'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('300 kcal'), findsOneWidget);
+    await tester.tap(find.byTooltip('Previous day'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('200 kcal'), findsOneWidget);
+    await tester.ensureVisible(
+      find.bySemanticsIdentifier('home-quick-add-calories'),
+    );
+    await tester.pump();
+    await tester.tap(find.bySemanticsIdentifier('home-quick-add-calories'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(find.text('300 kcal'), findsOneWidget);
+    expect(store.listCalorieAdjustments(), hasLength(1));
+    expect(store.listCalorieAdjustments().single.calories, 100);
+    expect(store.listCalorieAdjustments().single.date, day);
+    expect(store.listFoodEntries(), hasLength(2));
+  });
+
+  testWidgets(
+    'edits goals, toggles nutrient visibility, and invokes explicit callbacks',
+    (tester) async {
+      final day = DateTime(2026, 12, 2);
+      store.saveSettings(
+        AppSettings(calorieGoal: 2000, enabledNutrients: {Nutrient.protein}),
+      );
+      DateTime? addedDate;
+      var weightOpened = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeScreen(
+            store: store,
+            initialDate: day,
+            onAddFood: (date) => addedDate = date,
+            onOpenWeightHistory: () => weightOpened = true,
+          ),
+        ),
+      );
+
+      await tester.tap(find.bySemanticsIdentifier('home-edit-calorie-goal'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.enterText(find.byType(TextField), '2100');
+      await tester.tap(find.text('Save'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(store.loadSettings()!.calorieGoal, 2100);
+
+      await tester.tap(find.bySemanticsIdentifier('home-toggle-fiber'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(store.loadSettings()!.enabledNutrients, contains(Nutrient.fiber));
+      expect(find.bySemanticsIdentifier('home-fiber-meter'), findsOneWidget);
+
+      await tester.tap(find.bySemanticsIdentifier('home-edit-protein-goal'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.enterText(find.byType(TextField), '75');
+      await tester.tap(find.text('Save'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(store.loadSettings()!.nutrientGoal(Nutrient.protein), 75);
+
+      await tester.tap(find.bySemanticsIdentifier('home-add-food'));
+      await tester.tap(find.byTooltip('Weight history'));
+      expect(addedDate, day);
+      expect(weightOpened, isTrue);
+    },
+  );
+}
+
+class _MemoryBox implements Box<String> {
+  final Map<dynamic, String> _values = {};
+
+  @override
+  String? get(dynamic key, {String? defaultValue}) =>
+      _values[key] ?? defaultValue;
+
+  @override
+  Future<void> put(dynamic key, String value) async {
+    _values[key] = value;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
