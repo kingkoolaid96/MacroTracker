@@ -15,7 +15,7 @@ class HomeDashboard extends StatelessWidget {
   final VoidCallback? onEditCalorieGoal;
   final ValueChanged<Nutrient>? onEditNutrientGoal;
   final ValueChanged<Nutrient>? onToggleNutrient;
-  final ValueChanged<double>? onQuickAddCalories;
+  final VoidCallback? onAddCalories;
   final VoidCallback? onAddFood;
 
   const HomeDashboard({
@@ -27,7 +27,7 @@ class HomeDashboard extends StatelessWidget {
     this.onEditCalorieGoal,
     this.onEditNutrientGoal,
     this.onToggleNutrient,
-    this.onQuickAddCalories,
+    this.onAddCalories,
     this.onAddFood,
   });
 
@@ -87,11 +87,9 @@ class HomeDashboard extends StatelessWidget {
               spacing: 8,
               children: [
                 OutlinedButton.icon(
-                  onPressed: onQuickAddCalories == null
-                      ? null
-                      : () => onQuickAddCalories!(quickAddCalories),
+                  onPressed: onAddCalories,
                   icon: const Icon(Icons.add),
-                  label: const Text('+100 kcal'),
+                  label: const Text('Add calories'),
                 )._withIdentifier('home-quick-add-calories'),
                 FilledButton.icon(
                   onPressed: onAddFood,

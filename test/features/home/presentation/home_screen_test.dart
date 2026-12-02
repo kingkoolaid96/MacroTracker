@@ -50,7 +50,7 @@ void main() {
     expect(find.text('Wed, Dec 2'), findsOneWidget);
   });
 
-  testWidgets('navigates days and quick-adds calories as a stored adjustment', (
+  testWidgets('prompts for a calorie-only adjustment on the selected day', (
     tester,
   ) async {
     final day = DateTime(2026, 12, 2);
@@ -88,12 +88,66 @@ void main() {
     await tester.pump();
     await tester.tap(find.bySemanticsIdentifier('home-quick-add-calories'));
     await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(TextField), findsOneWidget);
+    await tester.enterText(find.byType(TextField), '75');
+    await tester.tap(find.text('Add'));
+    await tester.pump(const Duration(milliseconds: 300));
 
-    expect(find.text('300 kcal'), findsOneWidget);
+    expect(find.text('275 kcal'), findsOneWidget);
+    expect(find.text('4 g · goal not set'), findsOneWidget);
     expect(store.listCalorieAdjustments(), hasLength(1));
-    expect(store.listCalorieAdjustments().single.calories, 100);
+    expect(store.listCalorieAdjustments().single.calories, 75);
     expect(store.listCalorieAdjustments().single.date, day);
     expect(store.listFoodEntries(), hasLength(2));
+  });
+
+  testWidgets('rejects non-finite and non-positive calorie amounts', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(store: store, initialDate: DateTime(2026, 12, 2)),
+      ),
+    );
+    await tester.ensureVisible(
+      find.bySemanticsIdentifier('home-quick-add-calories'),
+    );
+    await tester.pump();
+    await tester.tap(find.bySemanticsIdentifier('home-quick-add-calories'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    for (final invalid in ['0', '-1', 'NaN', 'Infinity', 'abc']) {
+      await tester.enterText(find.byType(TextField), invalid);
+      await tester.tap(find.text('Add'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        find.text('Enter a finite amount greater than 0.'),
+        findsOneWidget,
+      );
+      expect(store.listCalorieAdjustments(), isEmpty);
+    }
+  });
+
+  testWidgets('canceling a calorie adjustment leaves storage unchanged', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(store: store, initialDate: DateTime(2026, 12, 2)),
+      ),
+    );
+    await tester.ensureVisible(
+      find.bySemanticsIdentifier('home-quick-add-calories'),
+    );
+    await tester.pump();
+    await tester.tap(find.bySemanticsIdentifier('home-quick-add-calories'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(find.byType(TextField), '50');
+    await tester.tap(find.text('Cancel'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(store.listCalorieAdjustments(), isEmpty);
+    expect(store.listFoodEntries(), isEmpty);
   });
 
   testWidgets(

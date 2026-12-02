@@ -87,7 +87,7 @@ void main() {
       Nutrient? editedNutrient;
       var editedCalories = 0;
       var toggledNutrient = 0;
-      var quickAdded = 0.0;
+      var calorieAdjustmentTriggered = 0;
       var addFood = 0;
       await tester.pumpWidget(
         MaterialApp(
@@ -100,7 +100,7 @@ void main() {
               onEditCalorieGoal: () => editedCalories++,
               onEditNutrientGoal: (nutrient) => editedNutrient = nutrient,
               onToggleNutrient: (nutrient) => toggledNutrient++,
-              onQuickAddCalories: (amount) => quickAdded += amount,
+              onAddCalories: () => calorieAdjustmentTriggered++,
               onAddFood: () => addFood++,
             ),
           ),
@@ -116,7 +116,7 @@ void main() {
       expect(editedCalories, 1);
       expect(editedNutrient, Nutrient.protein);
       expect(toggledNutrient, 1);
-      expect(quickAdded, 100);
+      expect(calorieAdjustmentTriggered, 1);
       expect(addFood, 1);
     },
   );
