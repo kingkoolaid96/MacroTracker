@@ -37,8 +37,8 @@ class CalorieGoalRing extends StatelessWidget {
       container: true,
       label: description,
       child: SizedBox(
-        height: 176,
-        width: 280,
+        height: 124,
+        width: 260,
         child: Stack(
           alignment: Alignment.center,
           children: [
@@ -52,7 +52,7 @@ class CalorieGoalRing extends StatelessWidget {
               ),
             ),
             Positioned(
-              bottom: 12,
+              bottom: 8,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -92,7 +92,7 @@ class _SemicirclePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final strokeWidth = 14.0;
+    final strokeWidth = 10.0;
     final radius = math.min(size.width / 2, size.height) - strokeWidth;
     final center = Offset(size.width / 2, size.height - strokeWidth / 2);
     final arcRect = Rect.fromCircle(center: center, radius: radius);

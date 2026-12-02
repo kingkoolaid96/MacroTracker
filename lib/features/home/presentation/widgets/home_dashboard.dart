@@ -61,27 +61,50 @@ class HomeDashboard extends StatelessWidget {
                 ],
               ),
             ),
-            Wrap(
-              spacing: 8,
+            Row(
               children: [
-                for (final nutrient in Nutrient.values)
-                  FilterChip(
-                    label: Text(_label(nutrient)),
-                    selected: visibleNutrients.contains(nutrient),
-                    onSelected: onToggleNutrient == null
-                        ? null
-                        : (_) => onToggleNutrient!(nutrient),
-                  )._withIdentifier('home-toggle-${_slug(nutrient)}'),
+                const Expanded(child: Text('Macros')),
+                const Icon(Icons.tune, size: 18),
               ],
             ),
-            for (final nutrient in Nutrient.values)
-              if (visibleNutrients.contains(nutrient))
-                _NutrientMeter(
-                  nutrient: nutrient,
-                  total: totals.nutrient(nutrient),
-                  goalGrams: nutrientGoals[nutrient],
-                  onEditGoal: onEditNutrientGoal,
-                ),
+            SizedBox(
+              height: 34,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  for (final nutrient in Nutrient.values)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 6),
+                      child: FilterChip(
+                        visualDensity: VisualDensity.compact,
+                        label: Text(_label(nutrient)),
+                        selected: visibleNutrients.contains(nutrient),
+                        onSelected: onToggleNutrient == null
+                            ? null
+                            : (_) => onToggleNutrient!(nutrient),
+                      )._withIdentifier('home-toggle-${_slug(nutrient)}'),
+                    ),
+                ],
+              ),
+            ),
+            if (visibleNutrients.contains(Nutrient.fiber))
+              _NutrientMeter(
+                nutrient: Nutrient.fiber,
+                total: totals.nutrient(Nutrient.fiber),
+                goalGrams: nutrientGoals[Nutrient.fiber],
+                onEditGoal: onEditNutrientGoal,
+              ),
+            for (final nutrient in const [
+              Nutrient.protein,
+              Nutrient.carbohydrates,
+              Nutrient.fat,
+            ])
+              _NutrientMeter(
+                nutrient: nutrient,
+                total: totals.nutrient(nutrient),
+                goalGrams: nutrientGoals[nutrient],
+                onEditGoal: onEditNutrientGoal,
+              ),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -132,7 +155,7 @@ class _NutrientMeter extends StatelessWidget {
         : '${_format(total.knownGrams)} g · goal not set';
 
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
+      padding: const EdgeInsets.symmetric(vertical: 3),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -141,11 +164,13 @@ class _NutrientMeter extends StatelessWidget {
               Expanded(
                 child: Text(
                   _label(nutrient),
-                  style: Theme.of(context).textTheme.titleMedium,
+                  style: Theme.of(context).textTheme.labelLarge,
                 ),
               ),
               Text(amountLabel),
               IconButton(
+                visualDensity: VisualDensity.compact,
+                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                 tooltip: 'Edit ${_label(nutrient)} goal',
                 onPressed: onEditGoal == null
                     ? null
@@ -157,7 +182,10 @@ class _NutrientMeter extends StatelessWidget {
           Semantics(
             identifier: 'home-${_slug(nutrient)}-meter',
             label: '${_label(nutrient)}: $amountLabel',
-            child: LinearProgressIndicator(value: hasGoal ? progress : null),
+            child: LinearProgressIndicator(
+              minHeight: 5,
+              value: hasGoal ? progress : null,
+            ),
           ),
         ],
       ),
