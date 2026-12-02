@@ -36,9 +36,16 @@ abstract interface class FoodSearchSource {
 
 /// Searches Open Food Facts using its public text-search endpoint.
 class OpenFoodFactsFoodSearchSource implements FoodSearchSource {
-  OpenFoodFactsFoodSearchSource({required this.client});
+  static const defaultUserAgent =
+      'MacroTracker/0.1 (https://github.com/kingkoolaid96/MacroTracker)';
+
+  OpenFoodFactsFoodSearchSource({
+    required this.client,
+    this.userAgent = defaultUserAgent,
+  });
 
   final http.Client client;
+  final String userAgent;
 
   @override
   Future<List<FoodSearchResult>> search(String query) async {
@@ -49,7 +56,10 @@ class OpenFoodFactsFoodSearchSource implements FoodSearchSource {
         'action': 'process',
         'json': '1',
       });
-      final response = await client.get(uri);
+      final response = await client.get(
+        uri,
+        headers: {'User-Agent': userAgent},
+      );
       if (response.statusCode != 200) return const [];
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) return const [];

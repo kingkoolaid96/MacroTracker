@@ -10,6 +10,7 @@ void main() {
     test('maps text search results into normalized food records', () async {
       final client = MockClient((request) async {
         expect(request.url.host, 'world.openfoodfacts.org');
+        expect(request.headers['user-agent'], contains('MacroTracker/'));
         expect(request.url.queryParameters['search_terms'], 'plain yogurt');
         return http.Response(
           jsonEncode({
