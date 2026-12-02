@@ -39,7 +39,11 @@ void main() {
             body: HomeDashboard(
               totals: totals(),
               calorieGoal: 2000,
-              visibleNutrients: const {},
+              visibleNutrients: const {
+                Nutrient.protein,
+                Nutrient.carbohydrates,
+                Nutrient.fat,
+              },
               nutrientGoals: const {
                 Nutrient.protein: 100,
                 Nutrient.carbohydrates: 250,
@@ -58,11 +62,11 @@ void main() {
         tester.getSize(find.byType(CalorieGoalRing)).height,
         lessThanOrEqualTo(132),
       );
-      expect(find.byType(FilterChip), findsNWidgets(4));
+      expect(find.byType(PopupMenuButton<Nutrient>), findsOneWidget);
     },
   );
 
-  testWidgets('shows macro gram meters independently of visibility selection', (
+  testWidgets('shows only selected macro gram meters', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -82,7 +86,7 @@ void main() {
     expect(find.bySemanticsIdentifier('home-protein-meter'), findsOneWidget);
     expect(find.text('42 / 100 g'), findsOneWidget);
     expect(find.bySemanticsIdentifier('home-fiber-meter'), findsNothing);
-    expect(find.byType(LinearProgressIndicator), findsNWidgets(3));
+    expect(find.byType(LinearProgressIndicator), findsNWidgets(1));
     expect(
       tester
           .widgetList<LinearProgressIndicator>(
@@ -119,13 +123,12 @@ void main() {
   });
 
   testWidgets(
-    'exposes goal, grams, selection, quick-add and add-food controls',
+    'exposes goal, grams, compact selection, and quick-add controls',
     (tester) async {
       Nutrient? editedNutrient;
       var editedCalories = 0;
       var toggledNutrient = 0;
       var calorieAdjustmentTriggered = 0;
-      var addFood = 0;
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
@@ -138,7 +141,6 @@ void main() {
               onEditNutrientGoal: (nutrient) => editedNutrient = nutrient,
               onToggleNutrient: (nutrient) => toggledNutrient++,
               onAddCalories: () => calorieAdjustmentTriggered++,
-              onAddFood: () => addFood++,
             ),
           ),
         ),
@@ -146,20 +148,20 @@ void main() {
 
       await tester.tap(find.bySemanticsIdentifier('home-edit-calorie-goal'));
       await tester.tap(find.bySemanticsIdentifier('home-edit-protein-goal'));
-      expect(find.byType(FilterChip), findsNWidgets(4));
-      await tester.tap(find.bySemanticsIdentifier('home-toggle-protein'));
+      expect(find.byType(PopupMenuButton<Nutrient>), findsOneWidget);
+      await tester.tap(find.byTooltip('Choose macro bars'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('home-toggle-protein')));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(
         find.bySemanticsIdentifier('home-quick-add-calories'),
       );
       await tester.tap(find.bySemanticsIdentifier('home-quick-add-calories'));
-      await tester.ensureVisible(find.bySemanticsIdentifier('home-add-food'));
-      await tester.tap(find.bySemanticsIdentifier('home-add-food'));
 
       expect(editedCalories, 1);
       expect(editedNutrient, Nutrient.protein);
       expect(toggledNutrient, 1);
       expect(calorieAdjustmentTriggered, 1);
-      expect(addFood, 1);
     },
   );
 }

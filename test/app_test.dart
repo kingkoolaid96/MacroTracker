@@ -32,9 +32,9 @@ void main() {
     );
 
     expect(find.text('Home'), findsOneWidget);
-    await tester.ensureVisible(find.bySemanticsIdentifier('home-add-food'));
+    await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
     await tester.pump();
-    await tester.tap(find.bySemanticsIdentifier('home-add-food'));
+    await tester.tap(find.byKey(const Key('home-food-log-add')));
     await tester.pumpAndSettle();
     expect(find.text('Log food'), findsOneWidget);
 

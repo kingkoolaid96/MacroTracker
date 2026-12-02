@@ -50,6 +50,21 @@ void main() {
     expect(find.text('Wed, Dec 2'), findsOneWidget);
   });
 
+  testWidgets('shows only the Food log Add food control', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          store: store,
+          initialDate: DateTime(2026, 12, 2),
+          onAddFood: (_) async {},
+        ),
+      ),
+    );
+    expect(find.text('Add food'), findsOneWidget);
+    expect(find.byKey(const Key('home-food-log-add')), findsOneWidget);
+    expect(find.bySemanticsIdentifier('home-add-food'), findsNothing);
+  });
+
   testWidgets('shows selected-day food log entries below the dashboard', (
     tester,
   ) async {
@@ -209,9 +224,9 @@ void main() {
         ),
       );
 
-      await tester.ensureVisible(find.bySemanticsIdentifier('home-add-food'));
+      await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
       await tester.pump();
-      await tester.tap(find.bySemanticsIdentifier('home-add-food'));
+      await tester.tap(find.byKey(const Key('home-food-log-add')));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 20));
       await tester.pump();
@@ -250,10 +265,20 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(store.loadSettings()!.calorieGoal, 2100);
 
-      await tester.tap(find.bySemanticsIdentifier('home-toggle-fiber'));
+      await tester.tap(find.byTooltip('Choose macro bars'));
       await tester.pump(const Duration(milliseconds: 300));
-      expect(store.loadSettings()!.enabledNutrients, contains(Nutrient.fiber));
-      expect(find.bySemanticsIdentifier('home-fiber-meter'), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.byKey(const ValueKey('home-toggle-carbohydrates')));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        store.loadSettings()!.enabledNutrients,
+        contains(Nutrient.carbohydrates),
+      );
+      expect(
+        find.bySemanticsIdentifier('home-carbohydrates-meter'),
+        findsOneWidget,
+      );
+      expect(find.bySemanticsIdentifier('home-fiber-meter'), findsNothing);
 
       await tester.tap(find.bySemanticsIdentifier('home-edit-protein-goal'));
       await tester.pump(const Duration(milliseconds: 300));
@@ -262,7 +287,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(store.loadSettings()!.nutrientGoal(Nutrient.protein), 75);
 
-      await tester.tap(find.bySemanticsIdentifier('home-add-food'));
+      await tester.tap(find.byKey(const Key('home-food-log-add')));
       await tester.tap(find.byTooltip('Weight history'));
       expect(addedDate, day);
       expect(weightOpened, isTrue);

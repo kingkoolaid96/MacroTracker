@@ -10,8 +10,8 @@ void main() {
         final settings = AppSettings();
         expect(settings.calorieGoal, isNull);
         expect(settings.enabledNutrients, {
-          Nutrient.fiber,
           Nutrient.protein,
+          Nutrient.carbohydrates,
           Nutrient.fat,
         });
         expect(settings.nutrientGoals.keys, containsAll(Nutrient.values));

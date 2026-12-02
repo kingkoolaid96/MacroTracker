@@ -268,9 +268,6 @@ class _HomeScreenState extends State<HomeScreen> {
                       onEditNutrientGoal: _editNutrientGoal,
                       onToggleNutrient: _toggleNutrient,
                       onAddCalories: _addCalories,
-                      onAddFood: widget.onAddFood == null
-                          ? null
-                          : () => _openFood(_selectedDate),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),

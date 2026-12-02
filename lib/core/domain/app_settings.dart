@@ -8,8 +8,8 @@ import 'daily_totals.dart';
 /// calorie or nutrient goal is implied by the defaults.
 class AppSettings {
   static const Set<Nutrient> defaultEnabledNutrients = {
-    Nutrient.fiber,
     Nutrient.protein,
+    Nutrient.carbohydrates,
     Nutrient.fat,
   };
 

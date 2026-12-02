@@ -16,7 +16,6 @@ class HomeDashboard extends StatelessWidget {
   final ValueChanged<Nutrient>? onEditNutrientGoal;
   final ValueChanged<Nutrient>? onToggleNutrient;
   final VoidCallback? onAddCalories;
-  final VoidCallback? onAddFood;
 
   const HomeDashboard({
     super.key,
@@ -28,7 +27,6 @@ class HomeDashboard extends StatelessWidget {
     this.onEditNutrientGoal,
     this.onToggleNutrient,
     this.onAddCalories,
-    this.onAddFood,
   });
 
   static const double quickAddCalories = 100;
@@ -64,47 +62,38 @@ class HomeDashboard extends StatelessWidget {
             Row(
               children: [
                 const Expanded(child: Text('Macros')),
-                const Icon(Icons.tune, size: 18),
+                PopupMenuButton<Nutrient>(
+                  tooltip: 'Choose macro bars',
+                  icon: const Icon(Icons.tune, size: 18),
+                  onSelected: onToggleNutrient,
+                  itemBuilder: (context) => [
+                    for (final nutrient in const [
+                      Nutrient.protein,
+                      Nutrient.carbohydrates,
+                      Nutrient.fat,
+                    ])
+                      CheckedPopupMenuItem<Nutrient>(
+                        key: ValueKey('home-toggle-${_slug(nutrient)}'),
+                        value: nutrient,
+                        checked: visibleNutrients.contains(nutrient),
+                        child: Text(_label(nutrient)),
+                      ),
+                  ],
+                ),
               ],
             ),
-            SizedBox(
-              height: 34,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: [
-                  for (final nutrient in Nutrient.values)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: FilterChip(
-                        visualDensity: VisualDensity.compact,
-                        label: Text(_label(nutrient)),
-                        selected: visibleNutrients.contains(nutrient),
-                        onSelected: onToggleNutrient == null
-                            ? null
-                            : (_) => onToggleNutrient!(nutrient),
-                      )._withIdentifier('home-toggle-${_slug(nutrient)}'),
-                    ),
-                ],
-              ),
-            ),
-            if (visibleNutrients.contains(Nutrient.fiber))
-              _NutrientMeter(
-                nutrient: Nutrient.fiber,
-                total: totals.nutrient(Nutrient.fiber),
-                goalGrams: nutrientGoals[Nutrient.fiber],
-                onEditGoal: onEditNutrientGoal,
-              ),
             for (final nutrient in const [
               Nutrient.protein,
               Nutrient.carbohydrates,
               Nutrient.fat,
             ])
-              _NutrientMeter(
-                nutrient: nutrient,
-                total: totals.nutrient(nutrient),
-                goalGrams: nutrientGoals[nutrient],
-                onEditGoal: onEditNutrientGoal,
-              ),
+              if (visibleNutrients.contains(nutrient))
+                _NutrientMeter(
+                  nutrient: nutrient,
+                  total: totals.nutrient(nutrient),
+                  goalGrams: nutrientGoals[nutrient],
+                  onEditGoal: onEditNutrientGoal,
+                ),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,
@@ -114,11 +103,6 @@ class HomeDashboard extends StatelessWidget {
                   icon: const Icon(Icons.add),
                   label: const Text('Add calories'),
                 )._withIdentifier('home-quick-add-calories'),
-                FilledButton.icon(
-                  onPressed: onAddFood,
-                  icon: const Icon(Icons.restaurant),
-                  label: const Text('Add food'),
-                )._withIdentifier('home-add-food'),
               ],
             ),
           ],
