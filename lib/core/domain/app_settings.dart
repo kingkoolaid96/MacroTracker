@@ -13,6 +13,12 @@ class AppSettings {
     Nutrient.fat,
   };
 
+  static const Set<Nutrient> _legacyDefaultEnabledNutrients = {
+    Nutrient.fiber,
+    Nutrient.protein,
+    Nutrient.fat,
+  };
+
   final double? calorieGoal;
   final Set<Nutrient> enabledNutrients;
   final Map<Nutrient, double?> nutrientGoals;
@@ -69,13 +75,19 @@ class AppSettings {
       final enabled = rawEnabled == null
           ? defaultEnabledNutrients
           : _parseEnabledNutrients(rawEnabled);
+      final migratedEnabled = _setEquals(
+        enabled,
+        _legacyDefaultEnabledNutrients,
+      )
+          ? defaultEnabledNutrients
+          : enabled;
       final rawGoals = json['nutrientGoals'];
       final goals = rawGoals == null
           ? <Nutrient, double?>{}
           : _parseGoals(rawGoals);
       return AppSettings(
         calorieGoal: calorieGoal,
-        enabledNutrients: enabled,
+        enabledNutrients: migratedEnabled,
         nutrientGoals: goals,
       );
     } on FormatException {

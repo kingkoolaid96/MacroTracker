@@ -64,6 +64,22 @@ void main() {
     });
   });
 
+  test('migrates the previous default nutrient visibility to three macros', () {
+    final settings = AppSettings.fromJson({
+      'enabledNutrients': ['fat', 'fiber', 'protein'],
+    });
+
+    expect(settings.enabledNutrients, AppSettings.defaultEnabledNutrients);
+  });
+
+  test('preserves custom nutrient visibility during defaults migration', () {
+    final settings = AppSettings.fromJson({
+      'enabledNutrients': ['fiber', 'protein'],
+    });
+
+    expect(settings.enabledNutrients, {Nutrient.fiber, Nutrient.protein});
+  });
+
   test('JSON round-trips settings and enum keyed goals', () {
     final settings = AppSettings(
       calorieGoal: 2100.5,
