@@ -10,6 +10,7 @@ class HomeScreen extends StatefulWidget {
   final LocalMacroStore store;
   final DateTime? initialDate;
   final Future<void> Function(DateTime)? onAddFood;
+  final Future<void> Function(DateTime)? onOpenFoodDiary;
   final VoidCallback? onOpenWeightHistory;
 
   const HomeScreen({
@@ -17,6 +18,7 @@ class HomeScreen extends StatefulWidget {
     required this.store,
     this.initialDate,
     this.onAddFood,
+    this.onOpenFoodDiary,
     this.onOpenWeightHistory,
   });
 
@@ -63,6 +65,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Future<void> _openFood(DateTime date) async {
     await widget.onAddFood?.call(date);
+    if (!mounted) return;
+    setState(() {
+      _foods = widget.store.listFoodEntries();
+      _adjustments = widget.store.listCalorieAdjustments();
+    });
+  }
+
+  Future<void> _openDiary(DateTime date) async {
+    await widget.onOpenFoodDiary?.call(date);
     if (!mounted) return;
     setState(() {
       _foods = widget.store.listFoodEntries();
@@ -160,6 +171,13 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('Home'),
         actions: [
+          IconButton(
+            tooltip: 'Food diary',
+            onPressed: widget.onOpenFoodDiary == null
+                ? null
+                : () => _openDiary(_selectedDate),
+            icon: const Icon(Icons.menu_book_outlined),
+          ),
           IconButton(
             tooltip: 'Weight history',
             onPressed: widget.onOpenWeightHistory,

@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:macro_tracker/app.dart';
 import 'package:macro_tracker/core/data/local_macro_store.dart';
+import 'package:macro_tracker/core/domain/daily_totals.dart';
 import 'package:macro_tracker/features/food_search/food_search_sources.dart';
 import 'package:macro_tracker/features/weight/data/weight_entry_store.dart';
 
@@ -70,6 +71,45 @@ void main() {
       find.text('No weight entries yet. Add your first weigh-in.'),
       findsOneWidget,
     );
+  });
+  testWidgets('diary route edits an entry and refreshes the home totals', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day);
+    macroStore.addFoodEntry(
+      FoodLogEntry(
+        id: 'lunch',
+        date: day,
+        name: 'Lunch',
+        nutrition: const NutritionValues(calories: 300, proteinG: 20),
+      ),
+    );
+
+    await tester.pumpWidget(
+      MacroTrackerApp(
+        macroStore: macroStore,
+        weightStore: weightStore,
+        searchSources: const <FoodSearchSource>[],
+      ),
+    );
+    await tester.tap(find.byTooltip('Food diary'));
+    await tester.pumpAndSettle();
+    expect(find.text('Food diary'), findsOneWidget);
+    expect(find.text('Lunch'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('edit-food-lunch')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('calories-field')), '450');
+    await tester.enterText(find.byKey(const Key('protein-field')), '25');
+    await tester.tap(find.text('Save changes'));
+    await tester.pumpAndSettle();
+    expect(macroStore.listFoodEntries().single.nutrition.calories, 450);
+
+    await tester.pageBack();
+    await tester.pump(const Duration(milliseconds: 400));
+    expect(find.text('450 kcal'), findsOneWidget);
+    expect(find.text('25 g · goal not set'), findsOneWidget);
   });
 }
 

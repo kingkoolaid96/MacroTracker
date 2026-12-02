@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'core/data/local_macro_store.dart';
+import 'features/food_log/presentation/food_diary_screen.dart';
 import 'features/food_log/presentation/food_log_screen.dart';
 import 'features/food_search/food_search_sources.dart';
 import 'features/home/presentation/home_screen.dart';
@@ -57,6 +58,14 @@ class _HomeRoute extends StatelessWidget {
             selectedDate: date,
             searchSources: searchSources,
           ),
+        ),
+      );
+    },
+    onOpenFoodDiary: (date) async {
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              FoodDiaryScreen(store: macroStore, selectedDate: date),
         ),
       );
     },
