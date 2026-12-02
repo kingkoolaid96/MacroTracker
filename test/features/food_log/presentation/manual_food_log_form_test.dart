@@ -65,6 +65,78 @@ void main() {
     expect(submitted!.nutrition.carbsG, 6);
   });
 
+  testWidgets(
+    'editing prepopulates values and preserves entry identity and date',
+    (tester) async {
+      final original = FoodLogEntry(
+        id: 'existing-id',
+        date: DateTime(2024, 5, 6),
+        name: 'Existing oats',
+        nutrition: const NutritionValues(
+          calories: 120,
+          fiberG: 0,
+          proteinG: null,
+          fatG: 3,
+          carbsG: 18,
+        ),
+      );
+      FoodLogEntry? submitted;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ManualFoodLogForm(
+              initialEntry: original,
+              onSubmit: (entry) => submitted = entry,
+            ),
+          ),
+        ),
+      );
+
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('food-name-field')))
+            .controller!
+            .text,
+        'Existing oats',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('calories-field')))
+            .controller!
+            .text,
+        '120.0',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('fiber-field')))
+            .controller!
+            .text,
+        '0.0',
+      );
+      expect(
+        tester
+            .widget<TextFormField>(find.byKey(const Key('protein-field')))
+            .controller!
+            .text,
+        '',
+      );
+      expect(find.text('Save changes'), findsOneWidget);
+
+      await tester.enterText(
+        find.byKey(const Key('food-name-field')),
+        'Updated oats',
+      );
+      await tester.tap(find.text('Save changes'));
+      await tester.pump();
+
+      expect(submitted!.id, 'existing-id');
+      expect(submitted!.date, DateTime(2024, 5, 6));
+      expect(submitted!.name, 'Updated oats');
+      expect(submitted!.nutrition.fiberG, 0);
+      expect(submitted!.nutrition.proteinG, isNull);
+    },
+  );
+
   testWidgets('requires a nonblank name and calories', (tester) async {
     var submitCount = 0;
     await pumpForm(tester, onSubmit: (_) => submitCount++);

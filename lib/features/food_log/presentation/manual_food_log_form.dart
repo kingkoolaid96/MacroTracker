@@ -5,9 +5,14 @@ import '../../../core/domain/daily_totals.dart';
 
 /// Reusable form for logging one food portion without persistence concerns.
 class ManualFoodLogForm extends StatefulWidget {
-  const ManualFoodLogForm({super.key, required this.onSubmit});
+  const ManualFoodLogForm({
+    super.key,
+    required this.onSubmit,
+    this.initialEntry,
+  });
 
   final ValueChanged<FoodLogEntry> onSubmit;
+  final FoodLogEntry? initialEntry;
 
   @override
   State<ManualFoodLogForm> createState() => _ManualFoodLogFormState();
@@ -21,6 +26,19 @@ class _ManualFoodLogFormState extends State<ManualFoodLogForm> {
   final _proteinController = TextEditingController();
   final _fatController = TextEditingController();
   final _carbohydratesController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    final entry = widget.initialEntry;
+    if (entry == null) return;
+    _nameController.text = entry.name;
+    _caloriesController.text = entry.nutrition.calories.toString();
+    _fiberController.text = entry.nutrition.fiberG?.toString() ?? '';
+    _proteinController.text = entry.nutrition.proteinG?.toString() ?? '';
+    _fatController.text = entry.nutrition.fatG?.toString() ?? '';
+    _carbohydratesController.text = entry.nutrition.carbsG?.toString() ?? '';
+  }
 
   @override
   void dispose() {
@@ -60,10 +78,11 @@ class _ManualFoodLogFormState extends State<ManualFoodLogForm> {
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
     final now = DateTime.now();
+    final initialEntry = widget.initialEntry;
     widget.onSubmit(
       FoodLogEntry(
-        id: const Uuid().v4(),
-        date: DateTime(now.year, now.month, now.day),
+        id: initialEntry?.id ?? const Uuid().v4(),
+        date: initialEntry?.date ?? DateTime(now.year, now.month, now.day),
         name: _nameController.text.trim(),
         nutrition: NutritionValues(
           calories: double.parse(_caloriesController.text.trim()),
@@ -130,7 +149,12 @@ class _ManualFoodLogFormState extends State<ManualFoodLogForm> {
           validator: _optionalNumber,
         ),
         const SizedBox(height: 16),
-        FilledButton(onPressed: _submit, child: const Text('Add food')),
+        FilledButton(
+          onPressed: _submit,
+          child: Text(
+            widget.initialEntry == null ? 'Add food' : 'Save changes',
+          ),
+        ),
       ],
     ),
   );
