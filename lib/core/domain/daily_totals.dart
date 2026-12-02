@@ -66,13 +66,13 @@ class NutrientTotal {
 class DailyTotals {
   final double calories;
   final int missingFoodCaloriesCount;
-  final Map<Nutrient, NutrientTotal> _nutrients;
+  final Map<Nutrient, NutrientTotal> nutrientTotals;
 
   const DailyTotals._({
     required this.calories,
     required this.missingFoodCaloriesCount,
-    required Map<Nutrient, NutrientTotal> nutrients,
-  }) : _nutrients = nutrients;
+    required this.nutrientTotals,
+  });
 
   factory DailyTotals.forDay(
     DateTime day, {
@@ -121,11 +121,11 @@ class DailyTotals {
     return DailyTotals._(
       calories: calories,
       missingFoodCaloriesCount: missingFoodCaloriesCount,
-      nutrients: Map.unmodifiable(nutrients),
+      nutrientTotals: Map.unmodifiable(nutrients),
     );
   }
 
-  NutrientTotal nutrient(Nutrient nutrient) => _nutrients[nutrient]!;
+  NutrientTotal nutrient(Nutrient nutrient) => nutrientTotals[nutrient]!;
 
   static bool _sameCalendarDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
