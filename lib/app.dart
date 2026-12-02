@@ -22,18 +22,27 @@ class MacroTrackerApp extends StatelessWidget {
   final List<FoodSearchSource> searchSources;
 
   @override
-  Widget build(BuildContext context) => MaterialApp(
-    title: 'MacroTracker',
-    theme: ThemeData(
-      colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF426B53)),
-      useMaterial3: true,
-    ),
-    home: _HomeRoute(
-      macroStore: macroStore,
-      weightStore: weightStore,
-      searchSources: searchSources,
-    ),
-  );
+  Widget build(BuildContext context) {
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF426B53),
+      brightness: Brightness.dark,
+    );
+
+    return MaterialApp(
+      title: 'MacroTracker',
+      theme: ThemeData(
+        brightness: Brightness.dark,
+        colorScheme: colorScheme,
+        scaffoldBackgroundColor: colorScheme.surface,
+        useMaterial3: true,
+      ),
+      home: _HomeRoute(
+        macroStore: macroStore,
+        weightStore: weightStore,
+        searchSources: searchSources,
+      ),
+    );
+  }
 }
 
 class _HomeRoute extends StatelessWidget {
