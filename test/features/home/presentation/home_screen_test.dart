@@ -50,6 +50,41 @@ void main() {
     expect(find.text('Wed, Dec 2'), findsOneWidget);
   });
 
+  testWidgets('shows selected-day food log entries below the dashboard', (
+    tester,
+  ) async {
+    final day = DateTime(2026, 12, 2);
+    store.addFoodEntry(
+      FoodLogEntry(
+        id: 'today',
+        date: day,
+        name: 'Today food',
+        nutrition: const NutritionValues(calories: 200),
+      ),
+    );
+    store.addFoodEntry(
+      FoodLogEntry(
+        id: 'tomorrow',
+        date: day.add(const Duration(days: 1)),
+        name: 'Tomorrow food',
+        nutrition: const NutritionValues(calories: 300),
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(store: store, initialDate: day),
+      ),
+    );
+    expect(find.text('Food log'), findsOneWidget);
+    expect(find.text('Today food'), findsOneWidget);
+    expect(find.text('Tomorrow food'), findsNothing);
+    expect(find.byTooltip('Edit Today food'), findsOneWidget);
+    await tester.tap(find.byTooltip('Next day'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Tomorrow food'), findsOneWidget);
+    expect(find.text('Today food'), findsNothing);
+  });
+
   testWidgets('prompts for a calorie-only adjustment on the selected day', (
     tester,
   ) async {

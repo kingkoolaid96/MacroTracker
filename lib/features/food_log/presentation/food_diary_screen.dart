@@ -12,12 +12,14 @@ class FoodDiaryScreen extends StatefulWidget {
     required this.selectedDate,
     this.onDateChanged,
     this.onChanged,
+    this.embedded = false,
   });
 
   final LocalMacroStore store;
   final DateTime selectedDate;
   final ValueChanged<DateTime>? onDateChanged;
   final VoidCallback? onChanged;
+  final bool embedded;
 
   @override
   State<FoodDiaryScreen> createState() => _FoodDiaryScreenState();
@@ -122,60 +124,76 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
-      title: const Text('Food diary'),
-      actions: [
-        IconButton(
-          key: const Key('diary-date-picker'),
-          tooltip: 'Select date',
-          onPressed: _selectDate,
-          icon: const Icon(Icons.calendar_today),
-        ),
-      ],
-    ),
-    floatingActionButton: FloatingActionButton.extended(
-      key: const Key('diary-add-food'),
-      onPressed: () => _openForm(),
-      icon: const Icon(Icons.add),
-      label: const Text('Add food'),
-    ),
-    body: Column(
-      children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
+  Widget build(BuildContext context) => widget.embedded
+      ? Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            IconButton(
-              tooltip: 'Previous day',
-              onPressed: () =>
-                  _changeDate(_selectedDate.subtract(const Duration(days: 1))),
-              icon: const Icon(Icons.chevron_left),
-            ),
-            Text(
-              MaterialLocalizations.of(context).formatMediumDate(_selectedDate),
-              key: const Key('diary-selected-date'),
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            IconButton(
-              tooltip: 'Next day',
-              onPressed: () =>
-                  _changeDate(_selectedDate.add(const Duration(days: 1))),
-              icon: const Icon(Icons.chevron_right),
-            ),
+            for (final entry in _entries) _entryTile(entry),
+            if (_entries.isEmpty)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('No foods logged for this day.'),
+              ),
           ],
-        ),
-        Expanded(
-          child: _entries.isEmpty
-              ? const Center(child: Text('No foods logged for this day.'))
-              : ListView.builder(
-                  padding: const EdgeInsets.only(bottom: 88),
-                  itemCount: _entries.length,
-                  itemBuilder: (context, index) => _entryTile(_entries[index]),
-                ),
-        ),
-      ],
-    ),
-  );
+        )
+      : Scaffold(
+          appBar: AppBar(
+            title: const Text('Food diary'),
+            actions: [
+              IconButton(
+                key: const Key('diary-date-picker'),
+                tooltip: 'Select date',
+                onPressed: _selectDate,
+                icon: const Icon(Icons.calendar_today),
+              ),
+            ],
+          ),
+          floatingActionButton: FloatingActionButton.extended(
+            key: const Key('diary-add-food'),
+            onPressed: () => _openForm(),
+            icon: const Icon(Icons.add),
+            label: const Text('Add food'),
+          ),
+          body: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  IconButton(
+                    tooltip: 'Previous day',
+                    onPressed: () => _changeDate(
+                      _selectedDate.subtract(const Duration(days: 1)),
+                    ),
+                    icon: const Icon(Icons.chevron_left),
+                  ),
+                  Text(
+                    MaterialLocalizations.of(
+                      context,
+                    ).formatMediumDate(_selectedDate),
+                    key: const Key('diary-selected-date'),
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  IconButton(
+                    tooltip: 'Next day',
+                    onPressed: () =>
+                        _changeDate(_selectedDate.add(const Duration(days: 1))),
+                    icon: const Icon(Icons.chevron_right),
+                  ),
+                ],
+              ),
+              Expanded(
+                child: _entries.isEmpty
+                    ? const Center(child: Text('No foods logged for this day.'))
+                    : ListView.builder(
+                        padding: const EdgeInsets.only(bottom: 88),
+                        itemCount: _entries.length,
+                        itemBuilder: (context, index) =>
+                            _entryTile(_entries[index]),
+                      ),
+              ),
+            ],
+          ),
+        );
 
   Widget _entryTile(FoodLogEntry entry) => Card(
     child: ListTile(
