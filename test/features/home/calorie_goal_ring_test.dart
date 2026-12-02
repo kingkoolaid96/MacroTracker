@@ -23,16 +23,19 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('does not invent a calorie target when the user has not set one', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      const MaterialApp(
-        home: Scaffold(body: CalorieGoalRing(consumedKcal: 120, goalKcal: null)),
-      ),
-    );
+  testWidgets(
+    'does not invent a calorie target when the user has not set one',
+    (tester) async {
+      await tester.pumpWidget(
+        const MaterialApp(
+          home: Scaffold(
+            body: CalorieGoalRing(consumedKcal: 120, goalKcal: null),
+          ),
+        ),
+      );
 
-    expect(find.text('120 kcal'), findsOneWidget);
-    expect(find.text('Set a calorie goal'), findsOneWidget);
-  });
+      expect(find.text('120 kcal'), findsOneWidget);
+      expect(find.text('Set a calorie goal'), findsOneWidget);
+    },
+  );
 }

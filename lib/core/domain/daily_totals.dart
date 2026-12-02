@@ -59,7 +59,10 @@ class NutrientTotal {
   final double knownGrams;
   final int missingFoodCount;
 
-  const NutrientTotal({required this.knownGrams, required this.missingFoodCount});
+  const NutrientTotal({
+    required this.knownGrams,
+    required this.missingFoodCount,
+  });
 }
 
 /// Aggregates food and calorie-only entries for one local calendar day.

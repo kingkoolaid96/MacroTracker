@@ -109,7 +109,13 @@ class _SemicirclePainter extends CustomPainter {
 
     canvas.drawArc(arcRect, math.pi, math.pi, false, track);
     if (progress > 0) {
-      canvas.drawArc(arcRect, math.pi, math.pi * progress, false, progressPaint);
+      canvas.drawArc(
+        arcRect,
+        math.pi,
+        math.pi * progress,
+        false,
+        progressPaint,
+      );
     }
   }
 

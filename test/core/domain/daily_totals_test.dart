@@ -33,33 +33,36 @@ void main() {
       expect(totals.nutrient(Nutrient.carbohydrates).knownGrams, 30);
     });
 
-    test('missing nutrient values are reported, not treated as measured zero', () {
-      final day = DateTime(2026, 12, 2);
-      final totals = DailyTotals.forDay(
-        day,
-        foods: [
-          FoodLogEntry(
-            id: 'food-1',
-            date: day,
-            name: 'Beans',
-            nutrition: const NutritionValues(calories: 120, fiberG: 6),
-          ),
-          FoodLogEntry(
-            id: 'food-2',
-            date: day,
-            name: 'Tea',
-            nutrition: const NutritionValues(calories: 2),
-          ),
-        ],
-      );
+    test(
+      'missing nutrient values are reported, not treated as measured zero',
+      () {
+        final day = DateTime(2026, 12, 2);
+        final totals = DailyTotals.forDay(
+          day,
+          foods: [
+            FoodLogEntry(
+              id: 'food-1',
+              date: day,
+              name: 'Beans',
+              nutrition: const NutritionValues(calories: 120, fiberG: 6),
+            ),
+            FoodLogEntry(
+              id: 'food-2',
+              date: day,
+              name: 'Tea',
+              nutrition: const NutritionValues(calories: 2),
+            ),
+          ],
+        );
 
-      final fiber = totals.nutrient(Nutrient.fiber);
-      final protein = totals.nutrient(Nutrient.protein);
-      expect(fiber.knownGrams, 6);
-      expect(fiber.missingFoodCount, 1);
-      expect(protein.knownGrams, 0);
-      expect(protein.missingFoodCount, 2);
-    });
+        final fiber = totals.nutrient(Nutrient.fiber);
+        final protein = totals.nutrient(Nutrient.protein);
+        expect(fiber.knownGrams, 6);
+        expect(fiber.missingFoodCount, 1);
+        expect(protein.knownGrams, 0);
+        expect(protein.missingFoodCount, 2);
+      },
+    );
 
     test('entries from another calendar day are excluded', () {
       final day = DateTime(2026, 12, 2);
