@@ -55,15 +55,43 @@ class NutritionLabelParser {
     );
   }
 
-  static double? _value(Iterable<String> lines, String label) {
-    final pattern = RegExp(
-      '^\\s*$label\\s*:?\\s*(\\d+(?:\\.\\d+)?)\\s*(?:g|grams?)?\\s*\$',
+  static double? _value(List<String> lines, String label) {
+    final escaped = label
+        .replaceAll(r'\s+', ' ')
+        .split(' ')
+        .map(RegExp.escape)
+        .join(r'[\s\-.,]*');
+    final labelOnly = RegExp(
+      r'^\s*' + escaped + r'\s*[:\-.,]?\s*$',
       caseSensitive: false,
     );
-    for (final line in lines) {
-      final match = pattern.firstMatch(line);
-      if (match != null) return double.tryParse(match.group(1)!);
+    final full = RegExp(
+      r'^\s*' + escaped + r'\s*[:\-.,]?\s*(.*?)\s*$',
+      caseSensitive: false,
+    );
+    final amount = RegExp(
+      r'^(\d+(?:\.\d+)?)\s*(?:g|grams?)?\s*(?:(?:\(?\s*)?(?:\d+(?:\.\d+)?\s*%\s*(?:D\s*V|Daily\s+Value)?|%\s*D\s*V(?:\s*\d+(?:\.\d+)?\s*%?)?)(?:\s*\))?)?\s*$',
+      caseSensitive: false,
+    );
+    for (var i = 0; i < lines.length; i++) {
+      final line = lines[i];
+      if (labelOnly.hasMatch(line)) {
+        if (i + 1 < lines.length) {
+          final nextLine = lines[i + 1].trim();
+          return _parse(amount.firstMatch(nextLine), nextLine);
+        }
+        return null;
+      }
+      final match = full.firstMatch(line);
+      if (match == null) continue;
+      final amountText = match.group(1)!;
+      return _parse(amount.firstMatch(amountText), amountText);
     }
     return null;
+  }
+
+  static double? _parse(RegExpMatch? match, String amountText) {
+    if (RegExp(r'^\d+(?:\.\d+)?\s*%').hasMatch(amountText)) return null;
+    return match == null ? null : double.tryParse(match.group(1)!);
   }
 }

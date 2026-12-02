@@ -22,6 +22,45 @@ Dietary Fiber 3 g
       expect(draft.dietaryFiberGrams, 3);
     });
 
+    test('parses realistic OCR labels with daily values and split amounts', () {
+      final draft = NutritionLabelParser.parse('''
+Nutrition Facts
+Serving Size: 2/3 cup (55 g)
+Amount Per Serving
+Calories
+230
+% Daily Value*
+Total Fat 8g 10% DV
+Saturated Fat
+1 g 5% Daily Value
+Trans Fat 0 g
+Total Carbohydrate: 37 g (%DV 13%)
+Dietary Fiber
+4g 14 %DV
+Total Sugars 12 g
+Protein 3g
+Sodium 160mg 7% DV
+''');
+
+      expect(draft.calories, 230);
+      expect(draft.totalFatGrams, 8);
+      expect(draft.totalCarbohydrateGrams, 37);
+      expect(draft.dietaryFiberGrams, 4);
+      expect(draft.proteinGrams, 3);
+    });
+
+    test('does not read a daily-value percentage as a nutrient amount', () {
+      final draft = NutritionLabelParser.parse('''
+Calories
+10% DV
+Total Fat
+5% Daily Value
+''');
+
+      expect(draft.calories, isNull);
+      expect(draft.totalFatGrams, isNull);
+    });
+
     test('leaves absent nutrition values unset', () {
       final draft = NutritionLabelParser.parse('Calories 90\nProtein 4 g');
 
