@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:macro_tracker/core/data/local_macro_store.dart';
 import 'package:macro_tracker/core/domain/app_settings.dart';
 import 'package:macro_tracker/core/domain/daily_totals.dart';
+import 'package:macro_tracker/features/home/presentation/macro_preferences_dialog.dart';
 import 'package:macro_tracker/features/home/presentation/widgets/home_dashboard.dart';
 import 'package:macro_tracker/features/food_log/presentation/food_diary_screen.dart';
 
@@ -32,7 +33,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late AppSettings _settings;
   late List<FoodLogEntry> _foods;
   late List<CalorieAdjustment> _adjustments;
-  int _adjustmentSequence = 0;
+  int _calorieEntrySequence = 0;
 
   @override
   void initState() {
@@ -124,19 +125,30 @@ class _HomeScreenState extends State<HomeScreen> {
     controller.dispose();
     if (calories == null || !mounted) return;
 
-    final adjustment = CalorieAdjustment(
-      id: 'home-${DateTime.now().microsecondsSinceEpoch}-${_adjustmentSequence++}',
+    final entry = FoodLogEntry(
+      id: 'home-calories-${DateTime.now().microsecondsSinceEpoch}-${_calorieEntrySequence++}',
       date: _selectedDate,
-      calories: calories,
+      name: 'Added calories',
+      nutrition: NutritionValues(calories: calories),
     );
-    widget.store.addCalorieAdjustment(adjustment);
-    setState(() => _adjustments = [..._adjustments, adjustment]);
+    widget.store.addFoodEntry(entry);
+    setState(() => _foods = [..._foods, entry]);
   }
 
-  void _toggleNutrient(Nutrient nutrient) {
-    final enabled = {..._settings.enabledNutrients};
-    if (!enabled.add(nutrient)) enabled.remove(nutrient);
-    _saveSettings(_settings.withEnabledNutrients(enabled));
+  Future<void> _configureMacros() async {
+    final selection = await showDialog<MacroPreferencesSelection>(
+      context: context,
+      builder: (context) => MacroPreferencesDialog(
+        enabledNutrients: _settings.enabledNutrients,
+        nutrientOrder: _settings.nutrientOrder,
+      ),
+    );
+    if (selection == null || !mounted) return;
+    _saveSettings(
+      _settings
+          .withEnabledNutrients(selection.enabledNutrients)
+          .withNutrientOrder(selection.nutrientOrder),
+    );
   }
 
   void _saveSettings(AppSettings settings) {
@@ -266,10 +278,11 @@ class _HomeScreenState extends State<HomeScreen> {
                           totals: totals,
                           calorieGoal: _settings.calorieGoal,
                           visibleNutrients: _settings.enabledNutrients,
+                          nutrientOrder: _settings.nutrientOrder,
                           nutrientGoals: _settings.nutrientGoals,
                           onEditCalorieGoal: _editCalorieGoal,
                           onEditNutrientGoal: _editNutrientGoal,
-                          onToggleNutrient: _toggleNutrient,
+                          onCustomizeMacros: _configureMacros,
                           onAddCalories: _addCalories,
                         ),
                       ),

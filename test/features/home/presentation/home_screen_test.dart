@@ -97,6 +97,56 @@ void main() {
     expect(find.bySemanticsIdentifier('home-add-food'), findsNothing);
   });
 
+  testWidgets('logs added calories as an editable removable food entry', (
+    tester,
+  ) async {
+    final day = DateTime(2026, 12, 2);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(store: store, initialDate: day),
+      ),
+    );
+
+    await tester.ensureVisible(
+      find.bySemanticsIdentifier('home-quick-add-calories'),
+    );
+    await tester.pump();
+    await tester.tap(find.bySemanticsIdentifier('home-quick-add-calories'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(find.byType(TextField), '75');
+    await tester.tap(find.text('Add'));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(store.listCalorieAdjustments(), isEmpty);
+    expect(store.listFoodEntries(), hasLength(1));
+    expect(store.listFoodEntries().single.name, 'Added calories');
+    expect(store.listFoodEntries().single.nutrition.calories, 75);
+    expect(store.listFoodEntries().single.nutrition.proteinG, isNull);
+    expect(find.text('Added calories'), findsOneWidget);
+    expect(find.byTooltip('Edit Added calories'), findsOneWidget);
+    expect(find.byTooltip('Delete Added calories'), findsOneWidget);
+
+    await tester.ensureVisible(find.byTooltip('Edit Added calories'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Edit Added calories'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.enterText(find.byKey(const Key('calories-field')), '90');
+    await tester.ensureVisible(find.text('Save changes'));
+    await tester.tap(find.text('Save changes'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(store.listFoodEntries().single.nutrition.calories, 90);
+
+    await tester.ensureVisible(find.byTooltip('Delete Added calories'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('Delete Added calories'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Delete Added calories from this day?'), findsOneWidget);
+    await tester.tap(find.text('Delete'));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(store.listFoodEntries(), isEmpty);
+    expect(store.listCalorieAdjustments(), isEmpty);
+  });
+
   testWidgets('shows selected-day food log entries below the dashboard', (
     tester,
   ) async {
@@ -176,11 +226,15 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
 
     expect(find.text('275 kcal'), findsOneWidget);
-    expect(find.text('4 g · goal not set'), findsOneWidget);
-    expect(store.listCalorieAdjustments(), hasLength(1));
-    expect(store.listCalorieAdjustments().single.calories, 75);
-    expect(store.listCalorieAdjustments().single.date, day);
-    expect(store.listFoodEntries(), hasLength(2));
+    expect(find.text('4 g known · incomplete'), findsOneWidget);
+    expect(store.listCalorieAdjustments(), isEmpty);
+    expect(store.listFoodEntries(), hasLength(3));
+    final addedCalories = store.listFoodEntries().singleWhere(
+      (entry) => entry.name == 'Added calories',
+    );
+    expect(addedCalories.nutrition.calories, 75);
+    expect(addedCalories.nutrition.proteinG, isNull);
+    expect(addedCalories.date, day);
   });
 
   testWidgets('rejects non-finite and non-positive calorie amounts', (
@@ -268,6 +322,46 @@ void main() {
     },
   );
 
+  testWidgets('enables fiber and saves a reordered macro bar layout', (
+    tester,
+  ) async {
+    final day = DateTime(2026, 12, 2);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(store: store, initialDate: day),
+      ),
+    );
+
+    await tester.tap(find.byTooltip('Choose macro bars'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('macro-enabled-fiber')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('macro-enabled-fiber')));
+    await tester.drag(
+      find.byKey(const Key('macro-order-handle-protein')),
+      const Offset(0, -200),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+
+    final settings = store.loadSettings()!;
+    expect(settings.enabledNutrients, contains(Nutrient.fiber));
+    expect(settings.toJson()['nutrientOrder'], [
+      'protein',
+      'carbohydrates',
+      'fat',
+      'fiber',
+    ]);
+    final protein = tester.getRect(
+      find.bySemanticsIdentifier('home-protein-meter'),
+    );
+    final carbohydrates = tester.getRect(
+      find.bySemanticsIdentifier('home-carbohydrates-meter'),
+    );
+    expect(protein.left, lessThan(carbohydrates.left));
+    expect(find.bySemanticsIdentifier('home-fiber-meter'), findsOneWidget);
+  });
+
   testWidgets(
     'edits goals, toggles nutrient visibility, and invokes explicit callbacks',
     (tester) async {
@@ -298,10 +392,12 @@ void main() {
       expect(store.loadSettings()!.calorieGoal, 2100);
 
       await tester.tap(find.byTooltip('Choose macro bars'));
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.tap(find.byKey(const ValueKey('home-toggle-carbohydrates')));
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pumpAndSettle();
+      await tester.tap(
+        find.byKey(const ValueKey('macro-enabled-carbohydrates')),
+      );
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
       expect(
         store.loadSettings()!.enabledNutrients,
         contains(Nutrient.carbohydrates),

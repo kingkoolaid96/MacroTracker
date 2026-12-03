@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:macro_tracker/core/domain/app_settings.dart';
 import 'package:macro_tracker/core/domain/daily_totals.dart';
 
 import 'calorie_goal_ring.dart';
@@ -11,10 +12,11 @@ class HomeDashboard extends StatelessWidget {
   final DailyTotals totals;
   final double? calorieGoal;
   final Set<Nutrient> visibleNutrients;
+  final List<Nutrient> nutrientOrder;
   final Map<Nutrient, double?> nutrientGoals;
   final VoidCallback? onEditCalorieGoal;
   final ValueChanged<Nutrient>? onEditNutrientGoal;
-  final ValueChanged<Nutrient>? onToggleNutrient;
+  final VoidCallback? onCustomizeMacros;
   final VoidCallback? onAddCalories;
 
   const HomeDashboard({
@@ -22,10 +24,11 @@ class HomeDashboard extends StatelessWidget {
     required this.totals,
     required this.calorieGoal,
     required this.visibleNutrients,
+    this.nutrientOrder = AppSettings.defaultNutrientOrder,
     required this.nutrientGoals,
     this.onEditCalorieGoal,
     this.onEditNutrientGoal,
-    this.onToggleNutrient,
+    this.onCustomizeMacros,
     this.onAddCalories,
   });
 
@@ -33,8 +36,9 @@ class HomeDashboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const macroOrder = [Nutrient.carbohydrates, Nutrient.fat, Nutrient.protein];
-    final visibleMacros = macroOrder.where(visibleNutrients.contains).toList();
+    final orderedVisibleNutrients = nutrientOrder
+        .where(visibleNutrients.contains)
+        .toList();
 
     return SingleChildScrollView(
       child: Padding(
@@ -76,32 +80,28 @@ class HomeDashboard extends StatelessWidget {
             Row(
               children: [
                 const Expanded(child: Text('Macros')),
-                PopupMenuButton<Nutrient>(
+                IconButton(
+                  key: const Key('home-macro-settings'),
                   tooltip: 'Choose macro bars',
+                  onPressed: onCustomizeMacros,
                   icon: const Icon(Icons.tune, size: 18),
-                  onSelected: onToggleNutrient,
-                  itemBuilder: (context) => [
-                    for (final nutrient in macroOrder)
-                      CheckedPopupMenuItem<Nutrient>(
-                        key: ValueKey('home-toggle-${_slug(nutrient)}'),
-                        value: nutrient,
-                        checked: visibleNutrients.contains(nutrient),
-                        child: Text(_label(nutrient)),
-                      ),
-                  ],
                 ),
               ],
             ),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (var index = 0; index < visibleMacros.length; index++) ...[
+                for (
+                  var index = 0;
+                  index < orderedVisibleNutrients.length;
+                  index++
+                ) ...[
                   if (index > 0) const SizedBox(width: 8),
                   Expanded(
                     child: _NutrientMeter(
-                      nutrient: visibleMacros[index],
-                      total: totals.nutrient(visibleMacros[index]),
-                      goalGrams: nutrientGoals[visibleMacros[index]],
+                      nutrient: orderedVisibleNutrients[index],
+                      total: totals.nutrient(orderedVisibleNutrients[index]),
+                      goalGrams: nutrientGoals[orderedVisibleNutrients[index]],
                       onEditGoal: onEditNutrientGoal,
                     ),
                   ),

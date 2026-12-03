@@ -94,6 +94,20 @@ void main() {
     expect(AppSettings.fromJson(settings.toJson()), settings);
   });
 
+  test('preserves a user-defined macro order in saved settings', () {
+    final settings = AppSettings.fromJson({
+      'enabledNutrients': ['fiber', 'protein', 'fat', 'carbohydrates'],
+      'nutrientOrder': ['protein', 'fiber', 'carbohydrates', 'fat'],
+    });
+
+    expect(settings.toJson()['nutrientOrder'], [
+      'protein',
+      'fiber',
+      'carbohydrates',
+      'fat',
+    ]);
+  });
+
   test('JSON rejects invalid goal values', () {
     expect(
       () => AppSettings.fromJson({'calorieGoal': -5}),

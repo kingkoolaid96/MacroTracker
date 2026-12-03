@@ -62,13 +62,11 @@ void main() {
         tester.getSize(find.byType(CalorieGoalRing)).height,
         lessThanOrEqualTo(132),
       );
-      expect(find.byType(PopupMenuButton<Nutrient>), findsOneWidget);
+      expect(find.byKey(const Key('home-macro-settings')), findsOneWidget);
     },
   );
 
-  testWidgets('shows only selected macro gram meters', (
-    tester,
-  ) async {
+  testWidgets('shows only selected macro gram meters', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -127,7 +125,7 @@ void main() {
     (tester) async {
       Nutrient? editedNutrient;
       var editedCalories = 0;
-      var toggledNutrient = 0;
+      var macroSettingsOpened = 0;
       var calorieAdjustmentTriggered = 0;
       await tester.pumpWidget(
         MaterialApp(
@@ -139,7 +137,7 @@ void main() {
               nutrientGoals: const {Nutrient.protein: 100},
               onEditCalorieGoal: () => editedCalories++,
               onEditNutrientGoal: (nutrient) => editedNutrient = nutrient,
-              onToggleNutrient: (nutrient) => toggledNutrient++,
+              onCustomizeMacros: () => macroSettingsOpened++,
               onAddCalories: () => calorieAdjustmentTriggered++,
             ),
           ),
@@ -148,11 +146,9 @@ void main() {
 
       await tester.tap(find.bySemanticsIdentifier('home-edit-calorie-goal'));
       await tester.tap(find.bySemanticsIdentifier('home-edit-protein-goal'));
-      expect(find.byType(PopupMenuButton<Nutrient>), findsOneWidget);
+      expect(find.byKey(const Key('home-macro-settings')), findsOneWidget);
       await tester.tap(find.byTooltip('Choose macro bars'));
-      await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const ValueKey('home-toggle-protein')));
-      await tester.pumpAndSettle();
+      expect(macroSettingsOpened, 1);
       await tester.ensureVisible(
         find.bySemanticsIdentifier('home-quick-add-calories'),
       );
@@ -160,7 +156,6 @@ void main() {
 
       expect(editedCalories, 1);
       expect(editedNutrient, Nutrient.protein);
-      expect(toggledNutrient, 1);
       expect(calorieAdjustmentTriggered, 1);
     },
   );
