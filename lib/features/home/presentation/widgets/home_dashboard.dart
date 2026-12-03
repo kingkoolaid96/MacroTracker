@@ -47,15 +47,26 @@ class HomeDashboard extends StatelessWidget {
                     consumedKcal: totals.calories,
                     goalKcal: calorieGoal,
                   ),
-                  TextButton.icon(
-                    onPressed: onEditCalorieGoal,
-                    icon: const Icon(Icons.edit_outlined),
-                    label: Text(
-                      calorieGoal == null
-                          ? 'Set calorie goal'
-                          : 'Edit calorie goal',
-                    ),
-                  )._withIdentifier('home-edit-calorie-goal'),
+                  Wrap(
+                    alignment: WrapAlignment.center,
+                    spacing: 8,
+                    children: [
+                      TextButton.icon(
+                        onPressed: onEditCalorieGoal,
+                        icon: const Icon(Icons.edit_outlined),
+                        label: Text(
+                          calorieGoal == null
+                              ? 'Set calorie goal'
+                              : 'Edit calorie goal',
+                        ),
+                      )._withIdentifier('home-edit-calorie-goal'),
+                      OutlinedButton.icon(
+                        onPressed: onAddCalories,
+                        icon: const Icon(Icons.add),
+                        label: const Text('Add calories'),
+                      )._withIdentifier('home-quick-add-calories'),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -94,17 +105,6 @@ class HomeDashboard extends StatelessWidget {
                   goalGrams: nutrientGoals[nutrient],
                   onEditGoal: onEditNutrientGoal,
                 ),
-            const SizedBox(height: 12),
-            Wrap(
-              spacing: 8,
-              children: [
-                OutlinedButton.icon(
-                  onPressed: onAddCalories,
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add calories'),
-                )._withIdentifier('home-quick-add-calories'),
-              ],
-            ),
           ],
         ),
       ),

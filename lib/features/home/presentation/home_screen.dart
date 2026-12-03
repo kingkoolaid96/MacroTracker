@@ -259,15 +259,20 @@ class _HomeScreenState extends State<HomeScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    HomeDashboard(
-                      totals: totals,
-                      calorieGoal: _settings.calorieGoal,
-                      visibleNutrients: _settings.enabledNutrients,
-                      nutrientGoals: _settings.nutrientGoals,
-                      onEditCalorieGoal: _editCalorieGoal,
-                      onEditNutrientGoal: _editNutrientGoal,
-                      onToggleNutrient: _toggleNutrient,
-                      onAddCalories: _addCalories,
+                    Center(
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 560),
+                        child: HomeDashboard(
+                          totals: totals,
+                          calorieGoal: _settings.calorieGoal,
+                          visibleNutrients: _settings.enabledNutrients,
+                          nutrientGoals: _settings.nutrientGoals,
+                          onEditCalorieGoal: _editCalorieGoal,
+                          onEditNutrientGoal: _editNutrientGoal,
+                          onToggleNutrient: _toggleNutrient,
+                          onAddCalories: _addCalories,
+                        ),
+                      ),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),

@@ -15,6 +15,28 @@ void main() {
     store = LocalMacroStore(box);
   });
 
+  testWidgets('keeps the calorie and macro dashboard compact on desktop', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(store: store, initialDate: DateTime(2026, 12, 2)),
+      ),
+    );
+
+    final proteinMeter = tester.getSize(
+      find.bySemanticsIdentifier('home-protein-meter'),
+    );
+    expect(proteinMeter.width, lessThanOrEqualTo(560));
+    expect(find.text('Food log'), findsOneWidget);
+    expect(find.bySemanticsIdentifier('home-fiber-meter'), findsNothing);
+  });
+
   testWidgets('loads selected-day persisted totals into dashboard', (
     tester,
   ) async {
