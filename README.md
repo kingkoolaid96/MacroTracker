@@ -1,21 +1,27 @@
 # MacroTracker
 
-A small, local-first nutrition utility focused on user-defined calorie and nutrient goals.
+MacroTracker is a local-first Flutter nutrition tracker built around personal calorie and nutrient goals, a compact dashboard, and an editable daily food log.
 
-## Planned scope
+## Current features
 
-- A home dashboard with a semicircle that displays only calories against a user-set daily calorie goal.
-- User-selectable gram-based meters for fiber, protein, fat, and carbohydrates, each with an editable gram target.
-- Daily food logging with Open Food Facts and USDA FoodData Central search, plus manual food entry.
-- A calorie-only quick-add that changes the day's calorie total without attaching calories to a food or changing nutrient totals.
-- Dated manual weight entries and a weight-history graph.
-- Nutrition-label photo scanning that extracts candidate values into an editable, user-confirmed food entry.
-- No account or demographic profile required.
+- Calorie progress against a daily goal you set.
+- Side-by-side nutrient meters with independent gram goals; choose which nutrients to show (including optional fiber) and reorder them.
+- A daily food log with manual entries and Open Food Facts search.
+- Calorie-only additions logged as editable and removable food entries, without inventing macro values.
+- Dated weight entries and weight history.
 
-## Development
+The project is in active development. Android is the intended app target; the web build is currently useful as a preview, not a finished release.
 
-The app is built with Flutter. The OpenNutriTracker fork is maintained separately as a GPLv3 code donor and reference; reusable code will retain its notices and attribution.
+## AI-assisted development
+
+MacroTracker is heavily AI-coded: AI coding assistants generated substantial portions of the implementation and tests under human direction. The project is reviewed and tested as it develops; AI assistance does not replace credit to upstream contributors.
+
+## Upstream project and attribution
+
+MacroTracker is a separate app derived in part from [OpenNutriTracker](https://github.com/simonoppowa/OpenNutriTracker), the open-source nutrition tracker maintained by Simon Oppowa with contributions from its community. The OpenNutriTracker codebase was used as a code donor and reference. This project is not affiliated with or endorsed by OpenNutriTracker. Thank you to Simon Oppowa and all OpenNutriTracker contributors.
+
+OpenNutriTracker is licensed under the GNU General Public License v3.0. MacroTracker is also distributed under GPL-3.0-only; see [`LICENSE`](LICENSE). Applicable upstream copyright and license notices are retained with reused code.
 
 ## License
 
-GPL-3.0-only. See `LICENSE`.
+GPL-3.0-only. See [`LICENSE`](LICENSE).
