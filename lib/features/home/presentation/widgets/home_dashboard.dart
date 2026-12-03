@@ -33,6 +33,9 @@ class HomeDashboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    const macroOrder = [Nutrient.carbohydrates, Nutrient.fat, Nutrient.protein];
+    final visibleMacros = macroOrder.where(visibleNutrients.contains).toList();
+
     return SingleChildScrollView(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -78,11 +81,7 @@ class HomeDashboard extends StatelessWidget {
                   icon: const Icon(Icons.tune, size: 18),
                   onSelected: onToggleNutrient,
                   itemBuilder: (context) => [
-                    for (final nutrient in const [
-                      Nutrient.protein,
-                      Nutrient.carbohydrates,
-                      Nutrient.fat,
-                    ])
+                    for (final nutrient in macroOrder)
                       CheckedPopupMenuItem<Nutrient>(
                         key: ValueKey('home-toggle-${_slug(nutrient)}'),
                         value: nutrient,
@@ -93,18 +92,22 @@ class HomeDashboard extends StatelessWidget {
                 ),
               ],
             ),
-            for (final nutrient in const [
-              Nutrient.protein,
-              Nutrient.carbohydrates,
-              Nutrient.fat,
-            ])
-              if (visibleNutrients.contains(nutrient))
-                _NutrientMeter(
-                  nutrient: nutrient,
-                  total: totals.nutrient(nutrient),
-                  goalGrams: nutrientGoals[nutrient],
-                  onEditGoal: onEditNutrientGoal,
-                ),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (var index = 0; index < visibleMacros.length; index++) ...[
+                  if (index > 0) const SizedBox(width: 8),
+                  Expanded(
+                    child: _NutrientMeter(
+                      nutrient: visibleMacros[index],
+                      total: totals.nutrient(visibleMacros[index]),
+                      goalGrams: nutrientGoals[visibleMacros[index]],
+                      onEditGoal: onEditNutrientGoal,
+                    ),
+                  ),
+                ],
+              ],
+            ),
           ],
         ),
       ),
@@ -137,41 +140,86 @@ class _NutrientMeter extends StatelessWidget {
         : hasGoal
         ? '${_format(total.knownGrams)} / ${_format(goalGrams!)} g'
         : '${_format(total.knownGrams)} g · goal not set';
+    final scheme = Theme.of(context).colorScheme;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 3),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  _label(nutrient),
-                  style: Theme.of(context).textTheme.labelLarge,
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      color: scheme.surfaceContainerLow,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 120;
+            final displayAmount = hasUnknownFoods
+                ? compact
+                      ? '${_format(total.knownGrams)}g + ?'
+                      : amountLabel
+                : !hasGoal && compact
+                ? '${_format(total.knownGrams)}g'
+                : hasGoal && compact
+                ? '${_format(total.knownGrams)}/${_format(goalGrams!)}g'
+                : amountLabel;
+            final barColor = switch (nutrient) {
+              Nutrient.carbohydrates => scheme.tertiary,
+              Nutrient.fat => scheme.secondary,
+              Nutrient.fiber || Nutrient.protein => scheme.primary,
+            };
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _shortLabel(nutrient),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelMedium,
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      constraints: const BoxConstraints(
+                        minWidth: 24,
+                        minHeight: 24,
+                      ),
+                      padding: EdgeInsets.zero,
+                      tooltip: 'Edit ${_label(nutrient)} goal',
+                      onPressed: onEditGoal == null
+                          ? null
+                          : () => onEditGoal!(nutrient),
+                      icon: const Icon(Icons.edit_outlined, size: 15),
+                    )._withIdentifier('home-edit-${_slug(nutrient)}-goal'),
+                  ],
                 ),
-              ),
-              Text(amountLabel),
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-                tooltip: 'Edit ${_label(nutrient)} goal',
-                onPressed: onEditGoal == null
-                    ? null
-                    : () => onEditGoal!(nutrient),
-                icon: const Icon(Icons.edit_outlined),
-              )._withIdentifier('home-edit-${_slug(nutrient)}-goal'),
-            ],
-          ),
-          Semantics(
-            identifier: 'home-${_slug(nutrient)}-meter',
-            label: '${_label(nutrient)}: $amountLabel',
-            child: LinearProgressIndicator(
-              minHeight: 5,
-              value: hasGoal ? progress : null,
-            ),
-          ),
-        ],
+                const SizedBox(height: 5),
+                Semantics(
+                  identifier: 'home-${_slug(nutrient)}-meter',
+                  label: '${_label(nutrient)}: $amountLabel',
+                  child: LinearProgressIndicator(
+                    minHeight: 4,
+                    value: hasGoal ? progress : 0,
+                    backgroundColor: scheme.surfaceContainerHighest,
+                    valueColor: AlwaysStoppedAnimation<Color>(barColor),
+                  ),
+                ),
+                const SizedBox(height: 5),
+                Text(
+                  displayAmount,
+                  maxLines: 1,
+                  softWrap: false,
+                  overflow: TextOverflow.fade,
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -185,6 +233,13 @@ extension on Widget {
 String _format(double value) => value == value.roundToDouble()
     ? value.toStringAsFixed(0)
     : value.toStringAsFixed(1);
+
+String _shortLabel(Nutrient nutrient) => switch (nutrient) {
+  Nutrient.fiber => 'Fiber',
+  Nutrient.protein => 'Protein',
+  Nutrient.fat => 'Fat',
+  Nutrient.carbohydrates => 'Carbs',
+};
 
 String _label(Nutrient nutrient) => switch (nutrient) {
   Nutrient.fiber => 'Fiber',

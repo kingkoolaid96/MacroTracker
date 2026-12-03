@@ -15,7 +15,7 @@ void main() {
     store = LocalMacroStore(box);
   });
 
-  testWidgets('keeps the calorie and macro dashboard compact on desktop', (
+  testWidgets('shows the three compact macro bars side by side on desktop', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(1440, 900);
@@ -29,10 +29,20 @@ void main() {
       ),
     );
 
-    final proteinMeter = tester.getSize(
+    final protein = tester.getRect(
       find.bySemanticsIdentifier('home-protein-meter'),
     );
-    expect(proteinMeter.width, lessThanOrEqualTo(560));
+    final carbohydrates = tester.getRect(
+      find.bySemanticsIdentifier('home-carbohydrates-meter'),
+    );
+    final fat = tester.getRect(find.bySemanticsIdentifier('home-fat-meter'));
+
+    for (final meter in [protein, carbohydrates, fat]) {
+      expect(meter.width, lessThanOrEqualTo(180));
+      expect((meter.top - protein.top).abs(), lessThan(1));
+    }
+    expect(carbohydrates.left, lessThan(fat.left));
+    expect(fat.left, lessThan(protein.left));
     expect(find.text('Food log'), findsOneWidget);
     expect(find.bySemanticsIdentifier('home-fiber-meter'), findsNothing);
   });
