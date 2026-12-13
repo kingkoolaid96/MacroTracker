@@ -18,7 +18,8 @@
 
 - A food log entry has a food name/description, serving amount, calories, and optional nutrient amounts.
 - Foods can be found through Open Food Facts and USDA/FoodData Central, or entered manually.
-- A calorie-only quick add contributes to the day's calorie total and ring, but does not create a food entry or affect nutrient totals.
+- Open Food Facts search requires the user to sign in to their account in the app; USDA search requires their own API key. Manual entry works without either.
+- A calorie-only quick add creates an editable log entry, contributes to the calorie total and ring, and does not affect nutrient totals.
 - Users can inspect, edit, and remove logged entries.
 - Missing nutrient values remain unknown; they must not be presented as measured zeroes.
 

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:http/http.dart' as http;
 
+const _foodRequestTimeout = Duration(seconds: 15);
+
 /// A food result with nutrient values normalized to 100 g.
 class FoodSearchResult {
   const FoodSearchResult({
@@ -42,19 +44,38 @@ class OpenFoodFactsFoodSearchSource implements FoodSearchSource {
   OpenFoodFactsFoodSearchSource({
     required this.client,
     this.userAgent = defaultUserAgent,
+    this.sessionCookie,
   });
 
   final http.Client client;
   final String userAgent;
 
+  /// Supplying a callback requires a live session and uses only the trusted host.
+  final String? Function()? sessionCookie;
+
   @override
   Future<List<FoodSearchResult>> search(String query) async {
+    if (sessionCookie != null) {
+      final cookie = sessionCookie!();
+      if (cookie == null || cookie.isEmpty) {
+        throw const FoodSearchException('Sign in to Open Food Facts first.');
+      }
+      try {
+        return await _searchClassic(query, cookie: cookie);
+      } on _OffAccessRejected {
+        throw const FoodSearchException(
+          'Open Food Facts rejected access. Please sign in again.',
+        );
+      } catch (_) {
+        throw const FoodSearchException('Open Food Facts search failed.');
+      }
+    }
     final primaryResults = await _searchSearchALicious(query);
     if (primaryResults != null) return primaryResults;
     try {
       return await _searchClassic(query);
     } catch (_) {
-      return const [];
+      throw const FoodSearchException('Open Food Facts search failed.');
     }
   }
 
@@ -67,10 +88,9 @@ class OpenFoodFactsFoodSearchSource implements FoodSearchSource {
         'page': '1',
         'langs': 'en',
       });
-      final response = await client.get(
-        uri,
-        headers: {'User-Agent': userAgent},
-      );
+      final response = await client
+          .get(uri, headers: {'User-Agent': userAgent})
+          .timeout(_foodRequestTimeout);
       if (response.statusCode != 200) return null;
       final decoded = jsonDecode(response.body);
       if (decoded is! Map<String, dynamic>) return null;
@@ -86,19 +106,33 @@ class OpenFoodFactsFoodSearchSource implements FoodSearchSource {
     }
   }
 
-  Future<List<FoodSearchResult>> _searchClassic(String query) async {
+  Future<List<FoodSearchResult>> _searchClassic(
+    String query, {
+    String? cookie,
+  }) async {
     final uri = Uri.https('world.openfoodfacts.org', '/cgi/search.pl', {
       'search_terms': query,
       'search_simple': '1',
       'action': 'process',
       'json': '1',
     });
-    final response = await client.get(uri, headers: {'User-Agent': userAgent});
-    if (response.statusCode != 200) return const [];
+    final request = http.Request('GET', uri)
+      ..followRedirects = false
+      ..headers['User-Agent'] = userAgent;
+    if (cookie != null) request.headers['Cookie'] = cookie;
+    final response = await client
+        .send(request)
+        .then(http.Response.fromStream)
+        .timeout(_foodRequestTimeout);
+    if (cookie != null &&
+        (response.statusCode == 401 || response.statusCode == 403)) {
+      throw const _OffAccessRejected();
+    }
+    if (response.statusCode != 200) throw StateError('Search failed.');
     final decoded = jsonDecode(response.body);
-    if (decoded is! Map<String, dynamic>) return const [];
+    if (decoded is! Map<String, dynamic>) throw StateError('Invalid response.');
     final products = decoded['products'];
-    if (products is! List) return const [];
+    if (products is! List) throw StateError('Invalid response.');
     return products
         .whereType<Map<String, dynamic>>()
         .map(_mapProduct)
@@ -133,6 +167,20 @@ class OpenFoodFactsFoodSearchSource implements FoodSearchSource {
   }
 }
 
+class _OffAccessRejected implements Exception {
+  const _OffAccessRejected();
+}
+
+/// A safe, user-facing provider failure that never includes request secrets.
+class FoodSearchException implements Exception {
+  const FoodSearchException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
 /// Searches USDA FoodData Central. Supply an API key provided by the caller.
 class UsdaFoodSearchSource implements FoodSearchSource {
   UsdaFoodSearchSource({required this.client, required this.apiKey});
@@ -142,25 +190,47 @@ class UsdaFoodSearchSource implements FoodSearchSource {
 
   @override
   Future<List<FoodSearchResult>> search(String query) async {
-    try {
-      final uri = Uri.https('api.nal.usda.gov', '/fdc/v1/foods/search', {
-        'query': query,
-        'api_key': apiKey,
-      });
-      final response = await client.get(uri);
-      if (response.statusCode != 200) return const [];
-      final decoded = jsonDecode(response.body);
-      if (decoded is! Map<String, dynamic>) return const [];
-      final foods = decoded['foods'];
-      if (foods is! List) return const [];
-      return foods
-          .whereType<Map<String, dynamic>>()
-          .map(_mapFood)
-          .whereType<FoodSearchResult>()
-          .toList(growable: false);
-    } catch (_) {
-      return const [];
+    if (apiKey.trim().isEmpty || RegExp(r'\s').hasMatch(apiKey)) {
+      throw const FoodSearchException('Add a valid USDA API key to search.');
     }
+    final uri = Uri.https('api.nal.usda.gov', '/fdc/v1/foods/search', {
+      'query': query,
+      'api_key': apiKey,
+    });
+    final http.Response response;
+    try {
+      response = await client.get(uri).timeout(_foodRequestTimeout);
+    } catch (_) {
+      throw const FoodSearchException(
+        'USDA network error. Check your connection.',
+      );
+    }
+    if (response.statusCode == 401 || response.statusCode == 403) {
+      throw const FoodSearchException('USDA rejected the API key or access.');
+    }
+    if (response.statusCode == 429) {
+      throw const FoodSearchException(
+        'USDA rate limit reached. Try again later.',
+      );
+    }
+    if (response.statusCode != 200) {
+      throw FoodSearchException('USDA search failed (${response.statusCode}).');
+    }
+    final Object? decoded;
+    try {
+      decoded = jsonDecode(response.body);
+    } catch (_) {
+      throw const FoodSearchException('USDA returned an invalid response.');
+    }
+    if (decoded is! Map<String, dynamic> || decoded['foods'] is! List) {
+      throw const FoodSearchException('USDA returned an invalid response.');
+    }
+    final foods = decoded['foods'] as List;
+    return foods
+        .whereType<Map<String, dynamic>>()
+        .map(_mapFood)
+        .whereType<FoodSearchResult>()
+        .toList(growable: false);
   }
 
   FoodSearchResult? _mapFood(Map<String, dynamic> food) {
@@ -171,45 +241,58 @@ class UsdaFoodSearchSource implements FoodSearchSource {
     final values = <String, double?>{};
     if (nutrientList is List) {
       for (final entry in nutrientList.whereType<Map<String, dynamic>>()) {
-        final nutrientNumber = _text(entry['nutrientNumber']);
-        final name =
-            (_text(entry['nutrientName']) ?? _text(entry['name']) ?? '')
-                .toLowerCase();
-        final value = _number(entry['value']);
-        if (value == null) continue;
+        final nutrientNumber =
+            _text(entry['nutrientNumber'] ?? entry['number']) ??
+            switch (_text(entry['nutrientId'])) {
+              '1003' => '203',
+              '1004' => '204',
+              '1005' => '205',
+              '1008' => '208',
+              '1079' => '291',
+              _ => null,
+            };
+        final value = _number(entry['value'] ?? entry['amount']);
+        final unit = _text(entry['unitName'])?.toLowerCase();
+        if (value == null || !value.isFinite || value < 0) continue;
+        double? grams;
+        if (unit == 'g') grams = value;
+        if (unit == 'mg') grams = value / 1000;
+        if (unit == 'ug' || unit == 'µg' || unit == 'mcg') {
+          grams = value / 1000000;
+        }
         switch (nutrientNumber) {
           case '208':
-            values['calories'] = value;
+            if (unit == 'kcal') values['calories'] = value;
           case '268':
-            values.putIfAbsent('calories', () => value * 0.239005736);
-          case '203':
-            values['protein'] = value;
-          case '204':
-            values['fat'] = value;
-          case '205':
-            values['carbohydrate'] = value;
-          case '291':
-            values['fiber'] = value;
-          default:
-            if (name.contains('energy') && values['calories'] == null) {
-              values['calories'] =
-                  _text(entry['unitName'])?.toLowerCase() == 'kj'
-                  ? value * 0.239005736
-                  : value;
-            } else if (name.contains('protein')) {
-              values['protein'] = value;
-            } else if (name.contains('total lipid') || name == 'fat') {
-              values['fat'] = value;
-            } else if (name.contains('carbohydrate')) {
-              values['carbohydrate'] = value;
-            } else if (name.contains('fiber')) {
-              values['fiber'] = value;
+            if (unit == 'kj') {
+              values.putIfAbsent('calories', () => value / 4.184);
             }
+          case '203':
+            if (grams != null) values['protein'] = grams;
+          case '204':
+            if (grams != null) values['fat'] = grams;
+          case '205':
+            if (grams != null) values['carbohydrate'] = grams;
+          case '291':
+            if (grams != null) values['fiber'] = grams;
         }
       }
     }
-    final servingSize = _number(food['servingSize']);
+    final rawServingSize = _number(food['servingSize']);
+    final servingSize =
+        rawServingSize != null && rawServingSize.isFinite && rawServingSize > 0
+        ? rawServingSize
+        : null;
     final servingUnit = _text(food['servingSizeUnit']);
+    // Branded nutrients can be per 100 mL; serving size is not a multiplier.
+    // Preserve unknowns when the response cannot establish a gram basis.
+    final dataType = _text(food['dataType'])?.toLowerCase();
+    final hasGramBasis = switch (dataType) {
+      'branded' => servingUnit?.toLowerCase() == 'g',
+      'foundation' || 'sr legacy' || 'survey (fndds)' => true,
+      _ => false,
+    };
+    if (!hasGramBasis) values.clear();
     final servingBasis = servingSize == null
         ? null
         : '${_formatNumber(servingSize)}${servingUnit == null ? '' : ' $servingUnit'}';

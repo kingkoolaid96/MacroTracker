@@ -4,6 +4,7 @@ import 'core/data/local_macro_store.dart';
 import 'features/food_log/presentation/food_diary_screen.dart';
 import 'features/food_log/presentation/food_log_screen.dart';
 import 'features/food_search/food_search_sources.dart';
+import 'features/food_search/food_sources_controller.dart';
 import 'features/home/presentation/home_screen.dart';
 import 'features/weight/data/weight_entry_store.dart';
 import 'features/weight/presentation/weight_history_screen.dart';
@@ -15,11 +16,13 @@ class MacroTrackerApp extends StatelessWidget {
     required this.macroStore,
     required this.weightStore,
     required this.searchSources,
+    this.foodSourcesController,
   });
 
   final LocalMacroStore macroStore;
   final WeightEntryStore weightStore;
   final List<FoodSearchSource> searchSources;
+  final FoodSourcesController? foodSourcesController;
 
   @override
   Widget build(BuildContext context) {
@@ -40,6 +43,7 @@ class MacroTrackerApp extends StatelessWidget {
         macroStore: macroStore,
         weightStore: weightStore,
         searchSources: searchSources,
+        foodSourcesController: foodSourcesController,
       ),
     );
   }
@@ -50,11 +54,13 @@ class _HomeRoute extends StatelessWidget {
     required this.macroStore,
     required this.weightStore,
     required this.searchSources,
+    this.foodSourcesController,
   });
 
   final LocalMacroStore macroStore;
   final WeightEntryStore weightStore;
   final List<FoodSearchSource> searchSources;
+  final FoodSourcesController? foodSourcesController;
 
   @override
   Widget build(BuildContext context) => HomeScreen(
@@ -66,6 +72,7 @@ class _HomeRoute extends StatelessWidget {
             store: macroStore,
             selectedDate: date,
             searchSources: searchSources,
+            accessController: foodSourcesController,
           ),
         ),
       );

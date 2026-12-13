@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hive_ce_flutter/hive_flutter.dart';
 import 'package:http/http.dart' as http;
 
 import 'app.dart';
 import 'core/data/local_macro_store.dart';
-import 'features/food_search/food_search_sources.dart';
+import 'features/food_search/food_sources_factory.dart';
 import 'features/weight/data/weight_entry_store.dart';
 
 Future<void> main() async {
@@ -15,13 +16,19 @@ Future<void> main() async {
   final macroStore = LocalMacroStore(macroBox);
   final weightStore = await WeightEntryStore.open();
   final httpClient = http.Client();
+  final foodSources = await createFoodSourcesController(
+    client: httpClient,
+    secureStorage: const FlutterSecureStorage(
+      aOptions: AndroidOptions(resetOnError: false),
+    ),
+  );
 
   runApp(
     MacroTrackerApp(
       macroStore: macroStore,
       weightStore: weightStore,
-      // FDC is injectable once the app's API-key configuration is selected.
-      searchSources: [OpenFoodFactsFoodSearchSource(client: httpClient)],
+      searchSources: const [],
+      foodSourcesController: foodSources,
     ),
   );
 }

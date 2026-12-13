@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:uuid/uuid.dart';
 
 import '../../../core/data/local_macro_store.dart';
 import '../../../core/domain/daily_totals.dart';
 import '../../food_search/food_search_sources.dart';
+import '../../food_search/food_sources_controller.dart';
+import '../../food_search/presentation/food_source_access_panel.dart';
 import 'manual_food_log_form.dart';
 
 /// Search provider foods or enter a food manually, then save to the local log.
@@ -12,13 +15,15 @@ class FoodLogScreen extends StatefulWidget {
     super.key,
     required this.store,
     required this.selectedDate,
-    required this.searchSources,
+    this.searchSources = const [],
+    this.accessController,
     this.onSaved,
   });
 
   final LocalMacroStore store;
   final DateTime selectedDate;
   final List<FoodSearchSource> searchSources;
+  final FoodSourcesController? accessController;
   final VoidCallback? onSaved;
 
   @override
@@ -30,6 +35,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   final _amountController = TextEditingController(text: '100');
   int _tab = 0;
   bool _loading = false;
+  int _searchGeneration = 0;
   String? _searchError;
   List<FoodSearchResult> _results = const [];
   FoodSearchResult? _selected;
@@ -43,7 +49,12 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
 
   Future<void> _search() async {
     final query = _queryController.text.trim();
-    if (query.isEmpty || widget.searchSources.isEmpty) return;
+    if (query.isEmpty ||
+        (widget.accessController == null && widget.searchSources.isEmpty)) {
+      return;
+    }
+    final generation = ++_searchGeneration;
+    final selectedTab = _tab;
     setState(() {
       _loading = true;
       _searchError = null;
@@ -51,18 +62,29 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
       _selected = null;
     });
     try {
-      final results = await Future.wait(
-        widget.searchSources.map((source) => source.search(query)),
-      );
-      if (!mounted) return;
-      setState(() => _results = results.expand((items) => items).toList());
+      final access = widget.accessController;
+      final results = access == null
+          ? (await Future.wait(
+              widget.searchSources.map((source) => source.search(query)),
+            )).expand((items) => items).toList()
+          : await (selectedTab == 0
+                ? access.searchOff(query)
+                : access.searchUsda(query));
+      if (!mounted || generation != _searchGeneration) return;
+      setState(() => _results = results);
+    } on FoodSourceAccessException catch (error) {
+      if (!mounted || generation != _searchGeneration) return;
+      setState(() => _searchError = error.message);
+    } on FoodSearchException catch (error) {
+      if (!mounted || generation != _searchGeneration) return;
+      setState(() => _searchError = error.message);
     } catch (error) {
-      if (!mounted) return;
-      setState(
-        () => _searchError = 'Search failed. Please try again. ($error)',
-      );
+      if (!mounted || generation != _searchGeneration) return;
+      setState(() => _searchError = 'Search failed. Please try again.');
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && generation == _searchGeneration) {
+        setState(() => _loading = false);
+      }
     }
   }
 
@@ -117,22 +139,60 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Log food')),
+    appBar: AppBar(
+      title: const Text('Log food'),
+      actions: [
+        if (widget.accessController != null)
+          IconButton(
+            tooltip: 'Food source settings',
+            icon: const Icon(Icons.settings_outlined),
+            onPressed: _manageFoodSources,
+          ),
+      ],
+    ),
     body: Column(
       children: [
         Padding(
           padding: const EdgeInsets.all(12),
-          child: SegmentedButton<int>(
-            segments: const [
-              ButtonSegment(value: 0, label: Text('Search foods')),
-              ButtonSegment(value: 1, label: Text('Manual entry')),
-            ],
-            selected: {_tab},
-            onSelectionChanged: (selection) =>
-                setState(() => _tab = selection.first),
-          ),
+          child: widget.accessController != null
+              ? Wrap(
+                  spacing: 8,
+                  children: [
+                    ChoiceChip(
+                      key: const Key('source-off'),
+                      label: const Text('Open Food Facts'),
+                      selected: _tab == 0,
+                      onSelected: (_) => _chooseSource(0),
+                    ),
+                    ChoiceChip(
+                      key: const Key('source-usda'),
+                      label: const Text('USDA'),
+                      selected: _tab == 1,
+                      onSelected: (_) => _chooseSource(1),
+                    ),
+                    ChoiceChip(
+                      key: const Key('source-manual'),
+                      label: const Text('Manual entry'),
+                      selected: _tab == 2,
+                      onSelected: (_) => _chooseSource(2),
+                    ),
+                  ],
+                )
+              : SegmentedButton<int>(
+                  segments: const [
+                    ButtonSegment(value: 0, label: Text('Search foods')),
+                    ButtonSegment(value: 1, label: Text('Manual entry')),
+                  ],
+                  selected: {_tab},
+                  onSelectionChanged: (selection) =>
+                      setState(() => _tab = selection.first),
+                ),
         ),
-        Expanded(child: _tab == 0 ? _searchView() : _manualView()),
+        Expanded(
+          child: (widget.accessController != null ? _tab == 2 : _tab == 1)
+              ? _manualView()
+              : _searchView(),
+        ),
       ],
     ),
   );
@@ -140,6 +200,17 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   Widget _searchView() => ListView(
     padding: const EdgeInsets.all(16),
     children: [
+      if (widget.accessController != null) ...[
+        if (_tab == 0 && widget.accessController!.offUsername == null)
+          const Text('Sign in to Open Food Facts to search.'),
+        if (_tab == 1 && !widget.accessController!.hasUsdaKey)
+          const Text('Add your USDA API key to search.'),
+        TextButton.icon(
+          onPressed: _manageFoodSources,
+          icon: const Icon(Icons.settings_outlined),
+          label: const Text('Manage food sources'),
+        ),
+      ],
       TextField(
         key: const Key('food-search-query'),
         controller: _queryController,
@@ -156,7 +227,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
         child: const Text('Search'),
       ),
       const SizedBox(height: 12),
-      if (widget.searchSources.isEmpty)
+      if (widget.accessController == null && widget.searchSources.isEmpty)
         const Text('No food search providers are configured.')
       else if (_loading)
         const Center(child: CircularProgressIndicator())
@@ -203,6 +274,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
       TextField(
         key: const Key('food-amount'),
         controller: _amountController,
+        onChanged: (_) => setState(() {}),
         keyboardType: const TextInputType.numberWithOptions(decimal: true),
         decoration: const InputDecoration(labelText: 'Amount (g)'),
       ),
@@ -239,4 +311,60 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   }
 
   Widget _manualView() => ManualFoodLogForm(onSubmit: _save);
+
+  Future<void> _manageFoodSources() async {
+    final controller = widget.accessController!;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        builder: (context) => Scaffold(
+          appBar: AppBar(title: const Text('Food sources')),
+          body: AnimatedBuilder(
+            animation: controller,
+            builder: (context, _) => ListView(
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (kIsWeb)
+                  const Text(
+                    'Open Food Facts sign-in requires the Android app; browser restrictions prevent session access. USDA keys are kept in memory only and cleared when the page reloads.',
+                  ),
+                if (!controller.credentialStorageAvailable)
+                  const Text(
+                    'Secure key storage is unavailable on this device or browser.',
+                  ),
+                FoodSourceAccessPanel(
+                  offUsername: controller.offUsername,
+                  usdaKeySet: controller.canRemoveUsdaKey,
+                  usdaKeyUncertain: controller.usdaKeyUncertain,
+                  onSignIn: (username, password) async {
+                    if (kIsWeb) {
+                      throw StateError(
+                        'Open Food Facts sign-in requires Android.',
+                      );
+                    }
+                    await controller.signInOff(username, password);
+                  },
+                  onSignOut: controller.signOutOff,
+                  onSaveUsdaKey: controller.saveUsdaKey,
+                  onClearUsdaKey: controller.clearUsdaKey,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    if (mounted) _chooseSource(_tab);
+  }
+
+  void _chooseSource(int source) {
+    setState(() {
+      _searchGeneration++;
+      _tab = source;
+      _loading = false;
+      _results = const [];
+      _selected = null;
+      _searchError = null;
+      _queryController.clear();
+    });
+  }
 }
