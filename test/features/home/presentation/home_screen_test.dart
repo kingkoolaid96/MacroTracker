@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -13,6 +15,69 @@ void main() {
   setUp(() {
     box = _MemoryBox();
     store = LocalMacroStore(box);
+  });
+
+  testWidgets(
+    'failed pending calorie save refreshes optimistic dashboard totals',
+    (tester) async {
+      final delayed = _FailingOptimisticFoodBox();
+      final pendingStore = LocalMacroStore(delayed);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeScreen(
+            store: pendingStore,
+            initialDate: DateTime(2026, 12, 2),
+            onAddFood: (_) async {},
+          ),
+        ),
+      );
+      await tester.tap(find.bySemanticsIdentifier('home-quick-add-calories'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '75');
+      await tester.tap(find.text('Add'));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
+      await tester.tap(find.byKey(const Key('home-food-log-add')));
+      await tester.pumpAndSettle();
+      expect(find.text('75 kcal'), findsOneWidget);
+      delayed.gate.completeError(StateError('disk error'));
+      await tester.pumpAndSettle();
+      expect(find.text('75 kcal'), findsNothing);
+      expect(
+        find.text('Could not save calories. Please try again.'),
+        findsOneWidget,
+      );
+      expect(pendingStore.listFoodEntries(), isEmpty);
+    },
+  );
+
+  testWidgets('pending calorie save does not double count after a reload', (
+    tester,
+  ) async {
+    final delayed = _PendingFoodBox();
+    final pendingStore = LocalMacroStore(delayed);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(
+          store: pendingStore,
+          initialDate: DateTime(2026, 12, 2),
+          onAddFood: (_) async {},
+        ),
+      ),
+    );
+    await tester.tap(find.bySemanticsIdentifier('home-quick-add-calories'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), '75');
+    await tester.tap(find.text('Add'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
+    await tester.tap(find.byKey(const Key('home-food-log-add')));
+    await tester.pumpAndSettle();
+    delayed.gate.complete();
+    await tester.pumpAndSettle();
+    expect(find.text('75 kcal'), findsOneWidget);
+    expect(find.text('150 kcal'), findsNothing);
+    expect(pendingStore.listFoodEntries(), hasLength(1));
   });
 
   testWidgets('shows the three compact macro bars side by side on desktop', (
@@ -421,6 +486,35 @@ void main() {
       expect(weightOpened, isTrue);
     },
   );
+}
+
+class _FailingOptimisticFoodBox extends _MemoryBox {
+  final gate = Completer<void>();
+  @override
+  Future<void> put(dynamic key, String value) async {
+    final previous = _values[key];
+    _values[key] = value;
+    if (key != 'foodEntries') return;
+    try {
+      await gate.future;
+    } catch (_) {
+      if (previous == null) {
+        _values.remove(key);
+      } else {
+        _values[key] = previous;
+      }
+      rethrow;
+    }
+  }
+}
+
+class _PendingFoodBox extends _MemoryBox {
+  final gate = Completer<void>();
+  @override
+  Future<void> put(dynamic key, String value) async {
+    _values[key] = value;
+    if (key == 'foodEntries') await gate.future;
+  }
 }
 
 class _MemoryBox implements Box<String> {

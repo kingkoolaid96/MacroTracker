@@ -9,10 +9,16 @@ class ManualFoodLogForm extends StatefulWidget {
     super.key,
     required this.onSubmit,
     this.initialEntry,
+    this.categorySelector,
+    this.isSaving = false,
+    this.errorText,
   });
 
   final ValueChanged<FoodLogEntry> onSubmit;
   final FoodLogEntry? initialEntry;
+  final Widget? categorySelector;
+  final bool isSaving;
+  final String? errorText;
 
   @override
   State<ManualFoodLogForm> createState() => _ManualFoodLogFormState();
@@ -33,7 +39,7 @@ class _ManualFoodLogFormState extends State<ManualFoodLogForm> {
     final entry = widget.initialEntry;
     if (entry == null) return;
     _nameController.text = entry.name;
-    _caloriesController.text = entry.nutrition.calories.toString();
+    _caloriesController.text = entry.nutrition.calories?.toString() ?? '';
     _fiberController.text = entry.nutrition.fiberG?.toString() ?? '';
     _proteinController.text = entry.nutrition.proteinG?.toString() ?? '';
     _fatController.text = entry.nutrition.fatG?.toString() ?? '';
@@ -84,8 +90,9 @@ class _ManualFoodLogFormState extends State<ManualFoodLogForm> {
         id: initialEntry?.id ?? const Uuid().v4(),
         date: initialEntry?.date ?? DateTime(now.year, now.month, now.day),
         name: _nameController.text.trim(),
+        categoryId: initialEntry?.categoryId,
         nutrition: NutritionValues(
-          calories: double.parse(_caloriesController.text.trim()),
+          calories: _optionalValue(_caloriesController),
           fiberG: _optionalValue(_fiberController),
           proteinG: _optionalValue(_proteinController),
           fatG: _optionalValue(_fatController),
@@ -98,64 +105,128 @@ class _ManualFoodLogFormState extends State<ManualFoodLogForm> {
   @override
   Widget build(BuildContext context) => Form(
     key: _formKey,
-    child: ListView(
-      padding: const EdgeInsets.all(16),
-      shrinkWrap: true,
-      children: [
-        TextFormField(
-          key: const Key('food-name-field'),
-          controller: _nameController,
-          decoration: const InputDecoration(labelText: 'Food name'),
-          textCapitalization: TextCapitalization.sentences,
-          validator: _requiredName,
-        ),
-        TextFormField(
-          key: const Key('calories-field'),
-          controller: _caloriesController,
-          decoration: const InputDecoration(labelText: 'Calories'),
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          validator: _requiredNumber,
-        ),
-        TextFormField(
-          key: const Key('fiber-field'),
-          controller: _fiberController,
-          decoration: const InputDecoration(labelText: 'Fiber (g) · optional'),
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          validator: _optionalNumber,
-        ),
-        TextFormField(
-          key: const Key('protein-field'),
-          controller: _proteinController,
-          decoration: const InputDecoration(
-            labelText: 'Protein (g) · optional',
+    child: LayoutBuilder(
+      builder: (context, constraints) => Column(
+        children: [
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (widget.categorySelector != null) ...[
+                    widget.categorySelector!,
+                    const SizedBox(height: 12),
+                  ],
+                  TextFormField(
+                    key: const Key('food-name-field'),
+                    enabled: !widget.isSaving,
+                    controller: _nameController,
+                    decoration: const InputDecoration(labelText: 'Food name'),
+                    textCapitalization: TextCapitalization.sentences,
+                    validator: _requiredName,
+                  ),
+                  TextFormField(
+                    key: const Key('calories-field'),
+                    enabled: !widget.isSaving,
+                    controller: _caloriesController,
+                    decoration: const InputDecoration(labelText: 'Calories'),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    validator: widget.initialEntry == null
+                        ? _requiredNumber
+                        : _optionalNumber,
+                  ),
+                  TextFormField(
+                    key: const Key('fiber-field'),
+                    enabled: !widget.isSaving,
+                    controller: _fiberController,
+                    decoration: const InputDecoration(
+                      labelText: 'Fiber (g) · optional',
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    validator: _optionalNumber,
+                  ),
+                  TextFormField(
+                    key: const Key('protein-field'),
+                    enabled: !widget.isSaving,
+                    controller: _proteinController,
+                    decoration: const InputDecoration(
+                      labelText: 'Protein (g) · optional',
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    validator: _optionalNumber,
+                  ),
+                  TextFormField(
+                    key: const Key('fat-field'),
+                    enabled: !widget.isSaving,
+                    controller: _fatController,
+                    decoration: const InputDecoration(
+                      labelText: 'Fat (g) · optional',
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    validator: _optionalNumber,
+                  ),
+                  TextFormField(
+                    key: const Key('carbohydrates-field'),
+                    enabled: !widget.isSaving,
+                    controller: _carbohydratesController,
+                    decoration: const InputDecoration(
+                      labelText: 'Carbohydrates (g) · optional',
+                    ),
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    validator: _optionalNumber,
+                  ),
+                ],
+              ),
+            ),
           ),
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          validator: _optionalNumber,
-        ),
-        TextFormField(
-          key: const Key('fat-field'),
-          controller: _fatController,
-          decoration: const InputDecoration(labelText: 'Fat (g) · optional'),
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          validator: _optionalNumber,
-        ),
-        TextFormField(
-          key: const Key('carbohydrates-field'),
-          controller: _carbohydratesController,
-          decoration: const InputDecoration(
-            labelText: 'Carbohydrates (g) · optional',
+          // Keep room for the fields when the keyboard leaves little height.
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: constraints.maxHeight / 2),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (widget.errorText != null)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Text(
+                        widget.errorText!,
+                        style: TextStyle(
+                          color: Theme.of(context).colorScheme.error,
+                        ),
+                      ),
+                    ),
+                  Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: widget.isSaving ? null : _submit,
+                        child: Text(
+                          widget.initialEntry == null
+                              ? 'Add food'
+                              : 'Save changes',
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          validator: _optionalNumber,
-        ),
-        const SizedBox(height: 16),
-        FilledButton(
-          onPressed: _submit,
-          child: Text(
-            widget.initialEntry == null ? 'Add food' : 'Save changes',
-          ),
-        ),
-      ],
+        ],
+      ),
     ),
   );
 }

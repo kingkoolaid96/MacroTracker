@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:hive_ce/hive.dart';
@@ -12,7 +13,11 @@ import '../domain/daily_totals.dart';
 class LocalMacroStore {
   static const _settingsKey = 'settings';
   static const _foodsKey = 'foodEntries';
+  static const _categoriesKey = 'foodCategories';
   static const _adjustmentsKey = 'calorieAdjustments';
+  // A box may be injected into several stores. Keep its read/modify/write
+  // operations together without retaining boxes after they are no longer used.
+  static final _writeQueues = Expando<_DiaryWriteQueue>();
 
   final Box<String> _box;
 
@@ -30,30 +35,102 @@ class LocalMacroStore {
 
   List<FoodLogEntry> listFoodEntries() => _readList(_foodsKey, _foodFromJson);
 
-  void addFoodEntry(FoodLogEntry entry) {
-    final entries = listFoodEntries();
-    if (entries.any((existing) => existing.id == entry.id)) {
-      throw StateError('Food entry already exists: ${entry.id}');
+  /// Categories are shown only on their own calendar day, including in history.
+  List<FoodCategory> listFoodCategories(DateTime day) =>
+      _readList(_categoriesKey, _categoryFromJson)
+          .where((category) => _dateToJson(category.date) == _dateToJson(day))
+          .toList();
+
+  Future<void> addFoodCategory(FoodCategory category) {
+    if (category.name.trim().isEmpty) {
+      throw ArgumentError('Enter a category name');
     }
-    entries.add(entry);
-    _writeList(_foodsKey, entries, _foodToJson);
+    return _serializeWrite(() {
+      final categories = _readList(_categoriesKey, _categoryFromJson);
+      if (categories.any((existing) => existing.id == category.id)) {
+        throw StateError('Food category already exists');
+      }
+      categories.add(
+        FoodCategory(
+          id: category.id,
+          date: category.date,
+          name: category.name.trim(),
+        ),
+      );
+      return Future.sync(
+        () => _writeList(_categoriesKey, categories, _categoryToJson),
+      );
+    });
   }
 
-  void updateFoodEntry(FoodLogEntry entry) {
-    final entries = listFoodEntries();
-    final index = entries.indexWhere((existing) => existing.id == entry.id);
-    if (index < 0) throw StateError('Food entry does not exist: ${entry.id}');
-    entries[index] = entry;
-    _writeList(_foodsKey, entries, _foodToJson);
+  Future<void> addFoodEntry(FoodLogEntry entry) {
+    return _serializeWrite(() {
+      _validateFoodCategory(entry);
+      final entries = listFoodEntries();
+      if (entries.any((existing) => existing.id == entry.id)) {
+        throw StateError('Food entry already exists: ${entry.id}');
+      }
+      entries.add(entry);
+      return Future.sync(() => _writeList(_foodsKey, entries, _foodToJson));
+    });
   }
 
-  bool deleteFoodEntry(String id) {
-    final entries = listFoodEntries();
-    final index = entries.indexWhere((entry) => entry.id == id);
-    if (index < 0) return false;
-    entries.removeAt(index);
-    _writeList(_foodsKey, entries, _foodToJson);
-    return true;
+  Future<void> updateFoodEntry(FoodLogEntry entry) {
+    return _serializeWrite(() {
+      _validateFoodCategory(entry);
+      final entries = listFoodEntries();
+      final index = entries.indexWhere((existing) => existing.id == entry.id);
+      if (index < 0) throw StateError('Food entry does not exist: ${entry.id}');
+      entries[index] = entry;
+      return Future.sync(() => _writeList(_foodsKey, entries, _foodToJson));
+    });
+  }
+
+  void _validateFoodCategory(FoodLogEntry entry) {
+    final id = entry.categoryId;
+    if (id != null && !listFoodCategories(entry.date).any((c) => c.id == id)) {
+      throw StateError('Food category must belong to the selected day');
+    }
+  }
+
+  Future<bool> deleteFoodEntry(String id) {
+    return _serializeWrite(() async {
+      final entries = listFoodEntries();
+      final index = entries.indexWhere((entry) => entry.id == id);
+      if (index < 0) return false;
+      entries.removeAt(index);
+      await _writeList(_foodsKey, entries, _foodToJson);
+      return true;
+    });
+  }
+
+  Future<T> _serializeWrite<T>(Future<T> Function() write) {
+    final queue = _writeQueues[_box] ??= _DiaryWriteQueue();
+    final previous = queue.tail;
+    final finished = Completer<void>();
+    queue.tail = finished.future;
+
+    void release() {
+      if (identical(queue.tail, finished.future)) queue.tail = null;
+      finished.complete();
+    }
+
+    late final Future<T> result;
+    try {
+      // Start an idle queue immediately, preserving synchronous validation.
+      result = previous == null ? write() : previous.then((_) => write());
+    } catch (_) {
+      release();
+      rethrow;
+    }
+    // The gate always succeeds; callers still receive the original error.
+    result.then<void>(
+      (_) => release(),
+      onError: (Object _, StackTrace _) {
+        release();
+      },
+    );
+    return result;
   }
 
   List<CalorieAdjustment> listCalorieAdjustments() =>
@@ -99,12 +176,12 @@ class LocalMacroStore {
         .toList(growable: true);
   }
 
-  void _writeList<T>(
+  Future<void> _writeList<T>(
     String key,
     List<T> entries,
     Map<String, Object?> Function(T) encode,
   ) {
-    _box.put(key, jsonEncode(entries.map(encode).toList()));
+    return _box.put(key, jsonEncode(entries.map(encode).toList()));
   }
 
   static Map<String, dynamic> _asJsonMap(Object? value) {
@@ -121,6 +198,7 @@ class LocalMacroStore {
     'id': entry.id,
     'date': _dateToJson(entry.date),
     'name': entry.name,
+    'categoryId': entry.categoryId,
     'nutrition': {
       'calories': entry.nutrition.calories,
       'fiberG': entry.nutrition.fiberG,
@@ -136,6 +214,7 @@ class LocalMacroStore {
       id: _requiredString(json, 'id'),
       date: _dateFromJson(json['date']),
       name: _requiredString(json, 'name'),
+      categoryId: json['categoryId'] as String?,
       nutrition: NutritionValues(
         calories: _nullableNumber(nutrition['calories']),
         fiberG: _nullableNumber(nutrition['fiberG']),
@@ -145,6 +224,19 @@ class LocalMacroStore {
       ),
     );
   }
+
+  static Map<String, Object?> _categoryToJson(FoodCategory category) => {
+    'id': category.id,
+    'date': _dateToJson(category.date),
+    'name': category.name,
+  };
+
+  static FoodCategory _categoryFromJson(Map<String, dynamic> json) =>
+      FoodCategory(
+        id: _requiredString(json, 'id'),
+        date: _dateFromJson(json['date']),
+        name: _requiredString(json, 'name'),
+      );
 
   static Map<String, Object?> _adjustmentToJson(CalorieAdjustment entry) => {
     'id': entry.id,
@@ -200,4 +292,8 @@ class LocalMacroStore {
     if (number == null) throw FormatException('$name must be a number');
     return number;
   }
+}
+
+class _DiaryWriteQueue {
+  Future<void>? tail;
 }

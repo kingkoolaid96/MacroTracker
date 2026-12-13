@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:macro_tracker/app.dart';
@@ -7,6 +8,128 @@ import 'package:macro_tracker/features/food_search/food_search_sources.dart';
 import 'package:macro_tracker/features/weight/data/weight_entry_store.dart';
 
 void main() {
+  testWidgets('makes principal text styles modestly larger', (tester) async {
+    await tester.pumpWidget(
+      MacroTrackerApp(
+        macroStore: LocalMacroStore(_MemoryBox()),
+        weightStore: WeightEntryStore(_MemoryBox()),
+        searchSources: const <FoodSearchSource>[],
+      ),
+    );
+
+    final appTheme = tester
+        .widget<MaterialApp>(find.byType(MaterialApp))
+        .theme!;
+    final defaultTheme = ThemeData(
+      brightness: Brightness.dark,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: const Color(0xFF426B53),
+        brightness: Brightness.dark,
+      ),
+      useMaterial3: true,
+    );
+    final defaults = ThemeData.localize(
+      defaultTheme,
+      defaultTheme.typography.englishLike,
+    ).textTheme;
+    final actual = Theme.of(tester.element(find.text('Home'))).textTheme;
+    expect(appTheme.brightness, Brightness.dark);
+    _expectPrincipalTextLarger(actual, defaults);
+    for (final category in ScriptCategory.values) {
+      final localized = ThemeData.localize(
+        appTheme,
+        appTheme.typography.geometryThemeFor(category),
+      ).textTheme;
+      final defaultLocalized = ThemeData.localize(
+        defaultTheme,
+        defaultTheme.typography.geometryThemeFor(category),
+      ).textTheme;
+      _expectPrincipalTextLarger(localized, defaultLocalized);
+      expect(
+        localized.headlineMedium!.fontSize,
+        defaultLocalized.headlineMedium!.fontSize,
+      );
+    }
+  });
+
+  for (final (width, scale) in [(320.0, 1.0), (320.0, 1.3), (360.0, 1.3)]) {
+    testWidgets('core routes fit at width $width and text scale $scale', (
+      tester,
+    ) async {
+      tester.view.physicalSize = Size(width, 640);
+      tester.view.devicePixelRatio = 1;
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      await tester.pumpWidget(
+        MacroTrackerApp(
+          macroStore: LocalMacroStore(_MemoryBox()),
+          weightStore: WeightEntryStore(_MemoryBox()),
+          searchSources: const <FoodSearchSource>[],
+        ),
+      );
+      await tester.pumpAndSettle();
+      final context = tester.element(find.text('Macros'));
+      expect(
+        MediaQuery.textScalerOf(context).scale(15),
+        closeTo(15 * scale, 0.01),
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.text('Macros'),
+      );
+      expect(paragraph.text.style!.fontSize, 15);
+      expect(paragraph.textScaler.scale(15), closeTo(15 * scale, 0.01));
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.byTooltip('Food diary'));
+      await tester.pumpAndSettle();
+      expect(find.text('Food diary'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Weight history'));
+      await tester.pumpAndSettle();
+      expect(find.text('Weight history'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
+
+      final addFood = find.byKey(const Key('home-food-log-add'));
+      await tester.ensureVisible(addFood);
+      await tester.tap(addFood);
+      await tester.pumpAndSettle();
+      expect(find.text('Log food'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.tap(find.text('Manual entry'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('home remains usable at 320 pixels with larger system text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await tester.pumpWidget(
+      MacroTrackerApp(
+        macroStore: LocalMacroStore(_MemoryBox()),
+        weightStore: WeightEntryStore(_MemoryBox()),
+        searchSources: const <FoodSearchSource>[],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Macros'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('uses a dark Material 3 theme with readable shared surfaces', (
     tester,
   ) async {
@@ -43,9 +166,27 @@ void main() {
   });
 }
 
+void _expectPrincipalTextLarger(TextTheme actual, TextTheme defaults) {
+  for (final (style, defaultStyle) in [
+    (actual.bodySmall, defaults.bodySmall),
+    (actual.bodyMedium, defaults.bodyMedium),
+    (actual.bodyLarge, defaults.bodyLarge),
+    (actual.labelSmall, defaults.labelSmall),
+    (actual.labelMedium, defaults.labelMedium),
+    (actual.labelLarge, defaults.labelLarge),
+    (actual.titleSmall, defaults.titleSmall),
+    (actual.titleMedium, defaults.titleMedium),
+    (actual.titleLarge, defaults.titleLarge),
+  ]) {
+    expect(style!.fontSize, defaultStyle!.fontSize! + 1);
+  }
+}
+
 double _contrastRatio(Color foreground, Color background) {
-  final luminances = [foreground.computeLuminance(), background.computeLuminance()]
-    ..sort();
+  final luminances = [
+    foreground.computeLuminance(),
+    background.computeLuminance(),
+  ]..sort();
   return (luminances.last + 0.05) / (luminances.first + 0.05);
 }
 

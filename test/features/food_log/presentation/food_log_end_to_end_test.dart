@@ -134,6 +134,8 @@ void main() {
       expect(find.text('Oats test'), findsOneWidget);
       await tester.tap(find.text('Oats test'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Log food'));
+      await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Log food'));
       await tester.pumpAndSettle();
       expect(macroStore.listFoodEntries().single.nutrition.calories, 110);
@@ -150,6 +152,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Banana test'), findsOneWidget);
       await tester.tap(find.text('Banana test'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.widgetWithText(FilledButton, 'Log food'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Log food'));
       await tester.pumpAndSettle();

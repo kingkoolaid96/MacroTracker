@@ -31,13 +31,22 @@ class MacroTrackerApp extends StatelessWidget {
       brightness: Brightness.dark,
     );
 
+    final theme = ThemeData(
+      brightness: Brightness.dark,
+      colorScheme: colorScheme,
+      scaffoldBackgroundColor: colorScheme.surface,
+      useMaterial3: true,
+    );
+    final typography = theme.typography;
+
     return MaterialApp(
       title: 'MacroTracker',
-      theme: ThemeData(
-        brightness: Brightness.dark,
-        colorScheme: colorScheme,
-        scaffoldBackgroundColor: colorScheme.surface,
-        useMaterial3: true,
+      theme: theme.copyWith(
+        typography: typography.copyWith(
+          englishLike: _largerPrincipalText(typography.englishLike),
+          dense: _largerPrincipalText(typography.dense),
+          tall: _largerPrincipalText(typography.tall),
+        ),
       ),
       home: _HomeRoute(
         macroStore: macroStore,
@@ -48,6 +57,20 @@ class MacroTrackerApp extends StatelessWidget {
     );
   }
 }
+
+// Adjust script-specific geometry, keeping Material's colors and accessibility
+// text scaling intact for every locale.
+TextTheme _largerPrincipalText(TextTheme text) => text.copyWith(
+  bodySmall: text.bodySmall?.apply(fontSizeDelta: 1),
+  bodyMedium: text.bodyMedium?.apply(fontSizeDelta: 1),
+  bodyLarge: text.bodyLarge?.apply(fontSizeDelta: 1),
+  labelSmall: text.labelSmall?.apply(fontSizeDelta: 1),
+  labelMedium: text.labelMedium?.apply(fontSizeDelta: 1),
+  labelLarge: text.labelLarge?.apply(fontSizeDelta: 1),
+  titleSmall: text.titleSmall?.apply(fontSizeDelta: 1),
+  titleMedium: text.titleMedium?.apply(fontSizeDelta: 1),
+  titleLarge: text.titleLarge?.apply(fontSizeDelta: 1),
+);
 
 class _HomeRoute extends StatelessWidget {
   const _HomeRoute({

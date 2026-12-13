@@ -52,7 +52,11 @@ class _HomeScreenState extends State<HomeScreen> {
   );
 
   void _selectRelativeDay(int amount) => setState(() {
-    _selectedDate = _selectedDate.add(Duration(days: amount));
+    _selectedDate = DateTime(
+      _selectedDate.year,
+      _selectedDate.month,
+      _selectedDate.day + amount,
+    );
   });
 
   Future<void> _pickDate() async {
@@ -84,45 +88,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _addCalories() async {
-    final controller = TextEditingController();
-    String? errorText;
     final calories = await showDialog<double>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Text('Add calories'),
-          content: TextField(
-            controller: controller,
-            autofocus: true,
-            keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              labelText: 'Calories (kcal)',
-              errorText: errorText,
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            FilledButton(
-              onPressed: () {
-                final amount = double.tryParse(controller.text.trim());
-                if (amount == null || !amount.isFinite || amount <= 0) {
-                  setDialogState(() {
-                    errorText = 'Enter a finite amount greater than 0.';
-                  });
-                  return;
-                }
-                Navigator.pop(context, amount);
-              },
-              child: const Text('Add'),
-            ),
-          ],
-        ),
-      ),
+      builder: (context) => const _AddCaloriesDialog(),
     );
-    controller.dispose();
     if (calories == null || !mounted) return;
 
     final entry = FoodLogEntry(
@@ -131,8 +100,19 @@ class _HomeScreenState extends State<HomeScreen> {
       name: 'Added calories',
       nutrition: NutritionValues(calories: calories),
     );
-    widget.store.addFoodEntry(entry);
-    setState(() => _foods = [..._foods, entry]);
+    try {
+      await widget.store.addFoodEntry(entry);
+      if (mounted) setState(() => _foods = widget.store.listFoodEntries());
+    } catch (_) {
+      if (mounted) {
+        setState(() => _foods = widget.store.listFoodEntries());
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Could not save calories. Please try again.'),
+          ),
+        );
+      }
+    }
   }
 
   Future<void> _configureMacros() async {
@@ -326,6 +306,55 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+}
+
+class _AddCaloriesDialog extends StatefulWidget {
+  const _AddCaloriesDialog();
+
+  @override
+  State<_AddCaloriesDialog> createState() => _AddCaloriesDialogState();
+}
+
+class _AddCaloriesDialogState extends State<_AddCaloriesDialog> {
+  final controller = TextEditingController();
+  String? errorText;
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Add calories'),
+    content: TextField(
+      controller: controller,
+      autofocus: true,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(
+        labelText: 'Calories (kcal)',
+        errorText: errorText,
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('Cancel'),
+      ),
+      FilledButton(
+        onPressed: () {
+          final amount = double.tryParse(controller.text.trim());
+          if (amount == null || !amount.isFinite || amount <= 0) {
+            setState(() => errorText = 'Enter a finite amount greater than 0.');
+            return;
+          }
+          Navigator.pop(context, amount);
+        },
+        child: const Text('Add'),
+      ),
+    ],
+  );
 }
 
 String _formatGoal(double value) =>

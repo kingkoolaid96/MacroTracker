@@ -6,7 +6,7 @@ MacroTracker is a local-first Flutter nutrition tracker built around personal ca
 
 - Calorie progress against a daily goal you set.
 - Side-by-side nutrient meters with independent gram goals; choose which nutrients to show (including optional fiber) and reorder them.
-- A daily food log with manual entry, Open Food Facts search, and USDA FoodData Central search.
+- A daily food log with manual entry, Open Food Facts search, and USDA FoodData Central search. Create custom categories for the selected day and move foods between them; categories remain with that day's history and do not carry over to other days.
 - Calorie-only additions logged as editable and removable food entries, without inventing macro values.
 - Dated weight entries and weight history.
 

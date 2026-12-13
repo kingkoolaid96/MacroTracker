@@ -20,6 +20,51 @@ void main() {
     weightStore = WeightEntryStore(weightBox);
   });
 
+  testWidgets(
+    'create a category while adding food and see it grouped on home',
+    (tester) async {
+      await tester.pumpWidget(
+        MacroTrackerApp(
+          macroStore: macroStore,
+          weightStore: weightStore,
+          searchSources: const <FoodSearchSource>[],
+        ),
+      );
+      await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
+      await tester.tap(find.byKey(const Key('home-food-log-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Manual entry'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('New category'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('food-category-name')),
+        'Pregame Snack',
+      );
+      await tester.tap(find.widgetWithText(FilledButton, 'Create category'));
+      await tester.pumpAndSettle();
+      await tester.enterText(
+        find.byKey(const Key('food-name-field')),
+        'Banana',
+      );
+      await tester.enterText(find.byKey(const Key('calories-field')), '100');
+      await tester.tap(find.widgetWithText(FilledButton, 'Add food'));
+      await tester.pumpAndSettle();
+      final category = macroStore.listFoodCategories(DateTime.now()).single;
+      final group = find.byKey(Key('food-category-group-${category.id}'));
+      await tester.ensureVisible(group);
+      expect(
+        find.descendant(of: group, matching: find.text('Pregame Snack')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: group, matching: find.text('Banana')),
+        findsOneWidget,
+      );
+      expect(find.text('100 kcal'), findsOneWidget);
+    },
+  );
+
   testWidgets('launches dashboard and logs a manual food into its totals', (
     tester,
   ) async {
@@ -44,7 +89,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('calories-field')), '120');
     await tester.enterText(find.byKey(const Key('protein-field')), '10');
     await tester.tap(find.text('Add food'));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.pumpAndSettle();
 
     expect(find.text('Home'), findsOneWidget);
     expect(find.text('120 kcal'), findsOneWidget);

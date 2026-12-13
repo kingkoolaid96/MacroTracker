@@ -26,18 +26,33 @@ class NutritionValues {
   };
 }
 
+/// A user-named category belonging to one local calendar day.
+class FoodCategory {
+  final String id;
+  final DateTime date;
+  final String name;
+
+  const FoodCategory({
+    required this.id,
+    required this.date,
+    required this.name,
+  });
+}
+
 /// A food portion already logged for a calendar day.
 class FoodLogEntry {
   final String id;
   final DateTime date;
   final String name;
   final NutritionValues nutrition;
+  final String? categoryId;
 
   const FoodLogEntry({
     required this.id,
     required this.date,
     required this.name,
     required this.nutrition,
+    this.categoryId,
   });
 }
 
