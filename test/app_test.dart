@@ -1153,6 +1153,25 @@ void main() {
         findsOneWidget,
       );
       expect(find.text('100 kcal'), findsOneWidget);
+
+      await tester.tap(find.byTooltip('Next day'));
+      await tester.pumpAndSettle();
+      expect(find.text('Banana'), findsNothing);
+      expect(find.text('100 kcal'), findsNothing);
+      await tester.tap(find.byTooltip('Previous day'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byTooltip('Delete category Pregame Snack'),
+      );
+      await tester.tap(find.byTooltip('Delete category Pregame Snack'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
+      await tester.pumpAndSettle();
+      expect(macroStore.listFoodEntries().single.categoryId, isNull);
+      expect(macroStore.listFoodEntries().single.nutrition.calories, 100);
+      expect(find.text('Uncategorized'), findsOneWidget);
+      expect(find.text('Banana'), findsOneWidget);
+      expect(find.text('100 kcal'), findsOneWidget);
     },
   );
 
@@ -1208,45 +1227,44 @@ void main() {
       findsOneWidget,
     );
   });
-  testWidgets('diary route edits an entry and refreshes the home totals', (
-    tester,
-  ) async {
-    final now = DateTime.now();
-    final day = DateTime(now.year, now.month, now.day);
-    macroStore.addFoodEntry(
-      FoodLogEntry(
-        id: 'lunch',
-        date: day,
-        name: 'Lunch',
-        nutrition: const NutritionValues(calories: 300, proteinG: 20),
-      ),
-    );
+  testWidgets(
+    'home food log edits an entry and refreshes totals without a diary route',
+    (tester) async {
+      final now = DateTime.now();
+      final day = DateTime(now.year, now.month, now.day);
+      macroStore.addFoodEntry(
+        FoodLogEntry(
+          id: 'lunch',
+          date: day,
+          name: 'Lunch',
+          nutrition: const NutritionValues(calories: 300, proteinG: 20),
+        ),
+      );
 
-    await tester.pumpWidget(
-      MacroTrackerApp(
-        macroStore: macroStore,
-        weightStore: weightStore,
-        searchSources: const <FoodSearchSource>[],
-      ),
-    );
-    await tester.tap(find.byTooltip('Food diary'));
-    await tester.pumpAndSettle();
-    expect(find.text('Food diary'), findsOneWidget);
-    expect(find.text('Lunch'), findsOneWidget);
+      await tester.pumpWidget(
+        MacroTrackerApp(
+          macroStore: macroStore,
+          weightStore: weightStore,
+          searchSources: const <FoodSearchSource>[],
+        ),
+      );
+      expect(find.byTooltip('Food diary'), findsNothing);
+      await tester.ensureVisible(find.byKey(const Key('edit-food-lunch')));
+      expect(find.text('Lunch'), findsOneWidget);
 
-    await tester.tap(find.byKey(const Key('edit-food-lunch')));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byKey(const Key('calories-field')), '450');
-    await tester.enterText(find.byKey(const Key('protein-field')), '25');
-    await tester.tap(find.text('Save changes'));
-    await tester.pumpAndSettle();
-    expect(macroStore.listFoodEntries().single.nutrition.calories, 450);
+      await tester.tap(find.byKey(const Key('edit-food-lunch')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('calories-field')), '450');
+      await tester.enterText(find.byKey(const Key('protein-field')), '25');
+      await tester.tap(find.text('Save changes'));
+      await tester.pumpAndSettle();
+      expect(macroStore.listFoodEntries().single.nutrition.calories, 450);
 
-    await tester.pageBack();
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('450 kcal'), findsOneWidget);
-    expect(find.text('25 g · goal not set'), findsOneWidget);
-  });
+      await tester.ensureVisible(find.text('450 kcal'));
+      expect(find.text('450 kcal'), findsOneWidget);
+      expect(find.text('25 g · goal not set'), findsOneWidget);
+    },
+  );
 }
 
 Future<void> _openQuick(WidgetTester tester) async {

@@ -11,19 +11,24 @@ class FoodDiaryScreen extends StatefulWidget {
     super.key,
     required this.store,
     required this.selectedDate,
-    this.onDateChanged,
     this.onChanged,
-    this.embedded = false,
+    this.onFoodDeletePendingChanged,
+    this.onFoodDeleteError,
   });
 
   final LocalMacroStore store;
   final DateTime selectedDate;
-  final ValueChanged<DateTime>? onDateChanged;
 
   /// May be called after this diary is disposed, including after a partial
   /// category deletion. Owners that use State.setState must check mounted.
   final VoidCallback? onChanged;
-  final bool embedded;
+
+  /// Allows the owner to avoid refreshing from Hive's optimistic delete before
+  /// its write completes. Called only while this widget remains mounted.
+  final ValueChanged<bool>? onFoodDeletePendingChanged;
+
+  /// Called when the owner route is ready to display a delete failure.
+  final VoidCallback? onFoodDeleteError;
 
   @override
   State<FoodDiaryScreen> createState() => _FoodDiaryScreenState();
@@ -33,6 +38,52 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
   static final _diaries = Expando<Set<_FoodDiaryScreenState>>();
   late DateTime _selectedDate = _calendarDate(widget.selectedDate);
   bool _deleting = false;
+  FoodLogEntry? _pendingDeletedEntry;
+  bool _pendingDeleteError = false;
+  Animation<double>? _coverAnimation;
+
+  bool get _routeReady {
+    final route = ModalRoute.of(context);
+    return route == null ||
+        (route.isCurrent &&
+            (route.secondaryAnimation?.status ?? AnimationStatus.dismissed) ==
+                AnimationStatus.dismissed);
+  }
+
+  void _showDeleteErrorWhenReady() {
+    if (!mounted || !_pendingDeleteError || !_routeReady) return;
+    _pendingDeleteError = false;
+    final report = widget.onFoodDeleteError;
+    if (report != null) {
+      report();
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Could not delete food. Please try again.'),
+        ),
+      );
+    }
+  }
+
+  void _coverStatusChanged(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed) _showDeleteErrorWhenReady();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final animation = ModalRoute.of(context)?.secondaryAnimation;
+    if (!identical(animation, _coverAnimation)) {
+      _coverAnimation?.removeStatusListener(_coverStatusChanged);
+      _coverAnimation = animation;
+      _coverAnimation?.addStatusListener(_coverStatusChanged);
+    }
+    if (_pendingDeleteError && _routeReady) {
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _showDeleteErrorWhenReady(),
+      );
+    }
+  }
 
   void _register(LocalMacroStore store) =>
       (_diaries[store] ??= <_FoodDiaryScreenState>{}).add(this);
@@ -45,6 +96,7 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
 
   @override
   void dispose() {
+    _coverAnimation?.removeStatusListener(_coverStatusChanged);
     _diaries[widget.store]?.remove(this);
     super.dispose();
   }
@@ -65,10 +117,22 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
     }
   }
 
-  List<FoodLogEntry> get _entries => widget.store
-      .listFoodEntries()
-      .where((entry) => _calendarDate(entry.date) == _selectedDate)
-      .toList(growable: false);
+  List<FoodLogEntry> get _entries {
+    final entries = widget.store
+        .listFoodEntries()
+        .where((entry) => _calendarDate(entry.date) == _selectedDate)
+        .toList();
+    // Hive can expose the deletion optimistically before the write completes.
+    // Keep the pending row consistent with Home's committed totals until the
+    // result (including a rollback) is known.
+    final pending = _pendingDeletedEntry;
+    if (pending != null &&
+        _calendarDate(pending.date) == _selectedDate &&
+        !entries.any((entry) => entry.id == pending.id)) {
+      entries.add(pending);
+    }
+    return entries;
+  }
 
   List<FoodCategory> get _categories =>
       widget.store.listFoodCategories(_selectedDate);
@@ -263,23 +327,8 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
     );
   }
 
-  Future<void> _selectDate() async {
-    final date = await showDatePicker(
-      context: context,
-      initialDate: _selectedDate,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2200),
-    );
-    if (date != null) _changeDate(date);
-  }
-
-  void _changeDate(DateTime date) {
-    setState(() => _selectedDate = _calendarDate(date));
-    widget.onDateChanged?.call(_selectedDate);
-  }
-
-  Future<void> _openForm({FoodLogEntry? entry}) async {
-    var categoryId = entry?.categoryId;
+  Future<void> _openForm({required FoodLogEntry entry}) async {
+    var categoryId = entry.categoryId;
     var saving = false;
     var categorySaving = false;
     String? saveError;
@@ -289,7 +338,7 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
         builder: (context, setDialogState) => PopScope(
           canPop: !saving && !categorySaving,
           child: AlertDialog(
-            title: Text(entry == null ? 'Add food' : 'Edit food'),
+            title: const Text('Edit food'),
             content: SizedBox(
               width: 440,
               height:
@@ -326,27 +375,15 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
                     saveError = null;
                   });
                   try {
-                    if (entry == null) {
-                      await widget.store.addFoodEntry(
-                        FoodLogEntry(
-                          id: submitted.id,
-                          date: _selectedDate,
-                          name: submitted.name,
-                          nutrition: submitted.nutrition,
-                          categoryId: categoryId,
-                        ),
-                      );
-                    } else {
-                      await widget.store.updateFoodEntry(
-                        FoodLogEntry(
-                          id: submitted.id,
-                          date: submitted.date,
-                          name: submitted.name,
-                          nutrition: submitted.nutrition,
-                          categoryId: categoryId,
-                        ),
-                      );
-                    }
+                    await widget.store.updateFoodEntry(
+                      FoodLogEntry(
+                        id: submitted.id,
+                        date: submitted.date,
+                        name: submitted.name,
+                        nutrition: submitted.nutrition,
+                        categoryId: categoryId,
+                      ),
+                    );
                     if (!context.mounted) return;
                     setDialogState(() => saving = false);
                     await WidgetsBinding.instance.endOfFrame;
@@ -400,7 +437,11 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
       ),
     );
     if (confirmed != true || !mounted) return;
-    setState(() => _deleting = true);
+    setState(() {
+      _deleting = true;
+      _pendingDeletedEntry = entry;
+    });
+    widget.onFoodDeletePendingChanged?.call(true);
     try {
       await widget.store.deleteFoodEntry(entry.id);
       if (!mounted) return;
@@ -408,13 +449,16 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
     } catch (_) {
       if (!mounted) return;
       widget.onChanged?.call();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Could not delete food. Please try again.'),
-        ),
-      );
+      _pendingDeleteError = true;
+      _showDeleteErrorWhenReady();
     } finally {
-      if (mounted) setState(() => _deleting = false);
+      if (mounted) {
+        setState(() {
+          _deleting = false;
+          _pendingDeletedEntry = null;
+        });
+        widget.onFoodDeletePendingChanged?.call(false);
+      }
     }
   }
 
@@ -423,90 +467,17 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
     canPop: !_deleting,
     child: AbsorbPointer(
       absorbing: _deleting,
-      child: widget.embedded
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                ..._groupedEntries(context),
-                if (_entries.isEmpty && _categories.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text('No foods logged for this day.'),
-                  ),
-              ],
-            )
-          : Scaffold(
-              appBar: AppBar(
-                title: const Text('Food diary'),
-                actions: [
-                  IconButton(
-                    key: const Key('diary-date-picker'),
-                    tooltip: 'Select date',
-                    onPressed: _selectDate,
-                    icon: const Icon(Icons.calendar_today),
-                  ),
-                ],
-              ),
-              floatingActionButton: FloatingActionButton.extended(
-                key: const Key('diary-add-food'),
-                onPressed: () => _openForm(),
-                icon: const Icon(Icons.add),
-                label: const Text('Add food'),
-              ),
-              body: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      IconButton(
-                        tooltip: 'Previous day',
-                        onPressed: () => _changeDate(
-                          DateTime(
-                            _selectedDate.year,
-                            _selectedDate.month,
-                            _selectedDate.day - 1,
-                          ),
-                        ),
-                        icon: const Icon(Icons.chevron_left),
-                      ),
-                      Expanded(
-                        child: Text(
-                          MaterialLocalizations.of(
-                            context,
-                          ).formatMediumDate(_selectedDate),
-                          key: const Key('diary-selected-date'),
-                          style: Theme.of(context).textTheme.titleMedium,
-                          textAlign: TextAlign.center,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Next day',
-                        onPressed: () => _changeDate(
-                          DateTime(
-                            _selectedDate.year,
-                            _selectedDate.month,
-                            _selectedDate.day + 1,
-                          ),
-                        ),
-                        icon: const Icon(Icons.chevron_right),
-                      ),
-                    ],
-                  ),
-                  Expanded(
-                    child: _entries.isEmpty && _categories.isEmpty
-                        ? const Center(
-                            child: Text('No foods logged for this day.'),
-                          )
-                        : ListView(
-                            padding: const EdgeInsets.only(bottom: 88),
-                            children: _groupedEntries(context),
-                          ),
-                  ),
-                ],
-              ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ..._groupedEntries(context),
+          if (_entries.isEmpty && _categories.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text('No foods logged for this day.'),
             ),
+        ],
+      ),
     ),
   );
 

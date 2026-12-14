@@ -87,12 +87,10 @@ void main() {
       );
       expect(tester.takeException(), isNull);
 
-      await tester.tap(find.byTooltip('Food diary'));
-      await tester.pumpAndSettle();
-      expect(find.text('Food diary'), findsOneWidget);
+      expect(find.byTooltip('Food diary'), findsNothing);
+      await tester.ensureVisible(find.text('Food log'));
+      expect(find.text('Food log'), findsOneWidget);
       expect(tester.takeException(), isNull);
-      await tester.pageBack();
-      await tester.pumpAndSettle();
 
       await tester.tap(find.byTooltip('Weight history'));
       await tester.pumpAndSettle();

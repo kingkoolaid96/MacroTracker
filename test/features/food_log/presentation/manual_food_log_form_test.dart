@@ -242,7 +242,9 @@ void main() {
     );
     await tester.pumpWidget(
       MaterialApp(
-        home: FoodDiaryScreen(store: store, selectedDate: day),
+        home: Scaffold(
+          body: FoodDiaryScreen(store: store, selectedDate: day),
+        ),
       ),
     );
 

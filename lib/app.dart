@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'core/data/local_macro_store.dart';
 import 'core/theme/app_theme.dart';
 import 'features/app_updates/presentation/app_update_ui.dart';
-import 'features/food_log/presentation/food_diary_screen.dart';
 import 'features/food_log/presentation/food_log_screen.dart';
 import 'features/food_search/food_search_sources.dart';
 import 'features/food_search/food_sources_controller.dart';
@@ -122,14 +121,6 @@ class _HomeRoute extends StatelessWidget {
             searchSources: searchSources,
             accessController: foodSourcesController,
           ),
-        ),
-      );
-    },
-    onOpenFoodDiary: (date) async {
-      await Navigator.of(context).push<void>(
-        MaterialPageRoute<void>(
-          builder: (_) =>
-              FoodDiaryScreen(store: macroStore, selectedDate: date),
         ),
       );
     },

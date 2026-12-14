@@ -6,6 +6,44 @@ import 'package:hive_ce/hive.dart';
 import 'package:macro_tracker/core/data/local_macro_store.dart';
 import 'package:macro_tracker/core/domain/daily_totals.dart';
 import 'package:macro_tracker/features/food_log/presentation/food_diary_screen.dart';
+import 'package:macro_tracker/features/food_log/presentation/food_log_screen.dart';
+import 'package:macro_tracker/features/home/presentation/home_screen.dart';
+
+class _DiaryHarness extends StatelessWidget {
+  const _DiaryHarness({
+    required this.store,
+    required this.selectedDate,
+    this.onChanged,
+  });
+  final LocalMacroStore store;
+  final DateTime selectedDate;
+  final VoidCallback? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    if (onChanged != null) {
+      return Scaffold(
+        appBar: AppBar(title: const Text('Food log')),
+        body: SingleChildScrollView(
+          child: FoodDiaryScreen(
+            store: store,
+            selectedDate: selectedDate,
+            onChanged: onChanged,
+          ),
+        ),
+      );
+    }
+    return HomeScreen(
+      store: store,
+      initialDate: selectedDate,
+      onAddFood: (date) => Navigator.of(context).push<void>(
+        MaterialPageRoute<void>(
+          builder: (_) => FoodLogScreen(store: store, selectedDate: date),
+        ),
+      ),
+    );
+  }
+}
 
 class _MemoryDiaryBox implements Box<String> {
   final items = <dynamic, String>{};
@@ -56,7 +94,7 @@ class _StatefulDiaryOwnerState extends State<_StatefulDiaryOwner> {
       : FoodDiaryScreen(
           store: widget.store,
           selectedDate: widget.date,
-          embedded: true,
+
           onChanged: () {
             if (!mounted) return;
             setState(() => widget.onRefresh());
@@ -100,7 +138,7 @@ class _RefreshOwnerState extends State<_RefreshOwner> {
           child: FoodDiaryScreen(
             store: widget.store,
             selectedDate: widget.day,
-            embedded: true,
+
             onChanged: () {
               if (!mounted) return;
               setState(() {
@@ -153,6 +191,24 @@ class _FailingDiaryBox implements Box<String> {
 }
 
 void main() {
+  testWidgets('food diary widget renders embedded content only', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FoodDiaryScreen(
+            store: LocalMacroStore(_MemoryDiaryBox()),
+            selectedDate: DateTime(2026, 3, 14),
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(Scaffold), findsOneWidget);
+    expect(find.byKey(const Key('diary-add-food')), findsNothing);
+    expect(find.text('No foods logged for this day.'), findsOneWidget);
+  });
+
   late Box<String> box;
   late LocalMacroStore store;
   final selectedDate = DateTime(2026, 3, 14, 18);
@@ -165,7 +221,7 @@ void main() {
   Future<void> pumpDiary(WidgetTester tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: FoodDiaryScreen(store: store, selectedDate: selectedDate),
+        home: _DiaryHarness(store: store, selectedDate: selectedDate),
       ),
     );
   }
@@ -218,11 +274,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
-          body: FoodDiaryScreen(
-            store: store,
-            selectedDate: today,
-            embedded: true,
-          ),
+          body: FoodDiaryScreen(store: store, selectedDate: today),
         ),
       ),
     );
@@ -258,7 +310,7 @@ void main() {
       delayed.failCategory = true;
       await tester.pumpWidget(
         MaterialApp(
-          home: FoodDiaryScreen(
+          home: _DiaryHarness(
             store: local,
             selectedDate: day,
             onChanged: () => changes++,
@@ -326,7 +378,7 @@ void main() {
                       ? FoodDiaryScreen(
                           store: local,
                           selectedDate: day,
-                          embedded: true,
+
                           onChanged: () => changes++,
                         )
                       : const Text('Diary removed'),
@@ -389,7 +441,7 @@ void main() {
         await tester.pumpWidget(
           MaterialApp(
             navigatorKey: nav,
-            home: FoodDiaryScreen(
+            home: _DiaryHarness(
               store: local,
               selectedDate: day,
               onChanged: () => changes++,
@@ -427,7 +479,7 @@ void main() {
           expect(changes, 2);
         }
         expect(find.byType(AlertDialog), findsNothing);
-        expect(find.text('Food diary'), findsOneWidget);
+        expect(find.text('Food log'), findsOneWidget);
         expect(local.listFoodCategories(day), isEmpty);
         expect(local.listFoodEntries().single.nutrition.calories, 95);
         expect(tester.takeException(), isNull);
@@ -663,7 +715,7 @@ void main() {
         );
         await tester.pumpWidget(
           MaterialApp(
-            home: FoodDiaryScreen(
+            home: _DiaryHarness(
               store: local,
               selectedDate: day,
               onChanged: () => throw StateError('notification error'),
@@ -697,7 +749,7 @@ void main() {
           await tester.pumpAndSettle();
         }
         expect(find.byType(AlertDialog), findsNothing);
-        expect(find.text('Food diary'), findsOneWidget);
+        expect(find.text('Food log'), findsOneWidget);
       },
     );
   }
@@ -724,7 +776,12 @@ void main() {
           ).copyWith(textScaler: const TextScaler.linear(1.6)),
           child: child!,
         ),
-        home: FoodDiaryScreen(store: store, selectedDate: selectedDate),
+        home: _DiaryHarness(store: store, selectedDate: selectedDate),
+      ),
+    );
+    await tester.ensureVisible(
+      find.byTooltip(
+        'Delete category A very long meal category name for dinner',
       ),
     );
     await tester.tap(
@@ -745,13 +802,16 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: FoodDiaryScreen(
+        home: _DiaryHarness(
           store: LocalMacroStore(_FailingDiaryBox()),
           selectedDate: selectedDate,
         ),
       ),
     );
-    await tester.tap(find.byKey(const Key('diary-add-food')));
+    await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
+    await tester.tap(find.byKey(const Key('home-food-log-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manual entry'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('New category'));
     await tester.pumpAndSettle();
@@ -762,10 +822,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Create category'));
     await tester.pumpAndSettle();
     expect(
-      find.descendant(
-        of: find.byType(AlertDialog),
-        matching: find.text('Could not create category. Please try again.'),
-      ),
+      find.text('Could not create category. Please try again.'),
       findsOneWidget,
     );
   });
@@ -790,7 +847,7 @@ void main() {
               onPressed: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(
                   builder: (_) =>
-                      FoodDiaryScreen(store: local, selectedDate: selectedDate),
+                      _DiaryHarness(store: local, selectedDate: selectedDate),
                 ),
               ),
               child: const Text('Open diary'),
@@ -801,13 +858,14 @@ void main() {
     );
     await tester.tap(find.text('Open diary'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byTooltip('Delete Apple'));
     await tester.tap(find.byTooltip('Delete Apple'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
     await tester.pumpAndSettle();
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Food diary'), findsOneWidget);
+    expect(find.text('Food log'), findsOneWidget);
     box.gate.completeError(StateError('disk error'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Could not delete food'), findsOneWidget);
@@ -830,9 +888,10 @@ void main() {
     box.failWrites = true;
     await tester.pumpWidget(
       MaterialApp(
-        home: FoodDiaryScreen(store: local, selectedDate: selectedDate),
+        home: _DiaryHarness(store: local, selectedDate: selectedDate),
       ),
     );
+    await tester.ensureVisible(find.byTooltip('Delete Apple'));
     await tester.tap(find.byTooltip('Delete Apple'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Delete'));
@@ -846,13 +905,16 @@ void main() {
     final delayed = _DelayedDiaryBox();
     await tester.pumpWidget(
       MaterialApp(
-        home: FoodDiaryScreen(
+        home: _DiaryHarness(
           store: LocalMacroStore(delayed),
           selectedDate: selectedDate,
         ),
       ),
     );
-    await tester.tap(find.byKey(const Key('diary-add-food')));
+    await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
+    await tester.tap(find.byKey(const Key('home-food-log-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manual entry'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('food-name-field')), 'Egg');
     await tester.enterText(find.byKey(const Key('calories-field')), '90');
@@ -872,13 +934,16 @@ void main() {
   ) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: FoodDiaryScreen(
+        home: _DiaryHarness(
           store: LocalMacroStore(_FailingDiaryBox()),
           selectedDate: selectedDate,
         ),
       ),
     );
-    await tester.tap(find.byKey(const Key('diary-add-food')));
+    await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
+    await tester.tap(find.byKey(const Key('home-food-log-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manual entry'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('food-name-field')), 'Egg');
     await tester.enterText(find.byKey(const Key('calories-field')), '90');
@@ -892,7 +957,10 @@ void main() {
     tester,
   ) async {
     await pumpDiary(tester);
-    await tester.tap(find.byKey(const Key('diary-add-food')));
+    await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
+    await tester.tap(find.byKey(const Key('home-food-log-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manual entry'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('New category'));
     await tester.pumpAndSettle();
@@ -920,10 +988,7 @@ void main() {
       );
       await tester.pumpWidget(
         MaterialApp(
-          home: FoodDiaryScreen(
-            store: store,
-            selectedDate: DateTime(2026, 3, 9),
-          ),
+          home: _DiaryHarness(store: store, selectedDate: DateTime(2026, 3, 9)),
         ),
       );
       await tester.tap(find.byTooltip('Previous day'));
@@ -952,6 +1017,7 @@ void main() {
       ),
     );
     await pumpDiary(tester);
+    await tester.ensureVisible(find.byKey(const Key('edit-food-apple')));
     await tester.tap(find.byKey(const Key('edit-food-apple')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('food-category-picker')));
@@ -1053,7 +1119,10 @@ void main() {
     'adds and edits foods on the selected date without losing unknowns',
     (tester) async {
       await pumpDiary(tester);
-      await tester.tap(find.byKey(const Key('diary-add-food')));
+      await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
+      await tester.tap(find.byKey(const Key('home-food-log-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Manual entry'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('food-name-field')), 'Toast');
       await tester.enterText(find.byKey(const Key('calories-field')), '110');
@@ -1065,6 +1134,8 @@ void main() {
       expect(added.date, DateTime(2026, 3, 14));
       expect(added.nutrition.fiberG, 0);
       expect(added.nutrition.proteinG, isNull);
+
+      await tester.ensureVisible(find.byKey(Key('edit-food-${added.id}')));
 
       await tester.tap(find.byKey(Key('edit-food-${added.id}')));
       await tester.pumpAndSettle();
@@ -1095,12 +1166,16 @@ void main() {
     );
     await pumpDiary(tester);
 
+    await tester.ensureVisible(find.byKey(const Key('delete-food-delete-me')));
+
     await tester.tap(find.byKey(const Key('delete-food-delete-me')));
     await tester.pumpAndSettle();
     expect(find.text('Delete Apple from this day?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(store.listFoodEntries(), hasLength(1));
+
+    await tester.ensureVisible(find.byKey(const Key('delete-food-delete-me')));
 
     await tester.tap(find.byKey(const Key('delete-food-delete-me')));
     await tester.pumpAndSettle();
@@ -1113,7 +1188,10 @@ void main() {
     'adds and edits foods on the selected date without losing unknowns',
     (tester) async {
       await pumpDiary(tester);
-      await tester.tap(find.byKey(const Key('diary-add-food')));
+      await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
+      await tester.tap(find.byKey(const Key('home-food-log-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Manual entry'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('food-name-field')), 'Toast');
       await tester.enterText(find.byKey(const Key('calories-field')), '110');
@@ -1125,6 +1203,8 @@ void main() {
       expect(added.date, DateTime(2026, 3, 14));
       expect(added.nutrition.fiberG, 0);
       expect(added.nutrition.proteinG, isNull);
+
+      await tester.ensureVisible(find.byKey(Key('edit-food-${added.id}')));
 
       await tester.tap(find.byKey(Key('edit-food-${added.id}')));
       await tester.pumpAndSettle();
@@ -1155,12 +1235,16 @@ void main() {
     );
     await pumpDiary(tester);
 
+    await tester.ensureVisible(find.byKey(const Key('delete-food-delete-me')));
+
     await tester.tap(find.byKey(const Key('delete-food-delete-me')));
     await tester.pumpAndSettle();
     expect(find.text('Delete Apple from this day?'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
     expect(store.listFoodEntries(), hasLength(1));
+
+    await tester.ensureVisible(find.byKey(const Key('delete-food-delete-me')));
 
     await tester.tap(find.byKey(const Key('delete-food-delete-me')));
     await tester.pumpAndSettle();
@@ -1180,13 +1264,21 @@ void main() {
           nutrition: const NutritionValues(calories: 200),
         ),
       );
-      await pumpDiary(tester);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: FoodDiaryScreen(store: store, selectedDate: selectedDate),
+          ),
+        ),
+      );
 
       await tester.pumpWidget(
         MaterialApp(
-          home: FoodDiaryScreen(
-            store: store,
-            selectedDate: DateTime(2026, 3, 15),
+          home: Scaffold(
+            body: FoodDiaryScreen(
+              store: store,
+              selectedDate: DateTime(2026, 3, 15),
+            ),
           ),
         ),
       );
@@ -1223,7 +1315,7 @@ void main() {
 
       await pumpDiary(tester);
 
-      expect(find.text('Food diary'), findsOneWidget);
+      expect(find.text('Food log'), findsOneWidget);
       expect(find.text('Lunch'), findsOneWidget);
       expect(find.text('Yesterday snack'), findsNothing);
       expect(find.textContaining('Protein 0 g'), findsOneWidget);

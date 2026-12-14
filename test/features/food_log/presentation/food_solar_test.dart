@@ -7,6 +7,7 @@ import 'package:macro_tracker/core/domain/daily_totals.dart';
 import 'package:macro_tracker/features/food_log/presentation/food_diary_screen.dart';
 import 'package:macro_tracker/features/food_log/presentation/food_log_screen.dart';
 import 'package:macro_tracker/features/food_search/food_search_sources.dart';
+import 'package:macro_tracker/features/home/presentation/home_screen.dart';
 
 class Source implements FoodSearchSource {
   @override
@@ -46,14 +47,25 @@ void main() {
             size: Size(320, 700),
             textScaler: TextScaler.linear(1.3),
           ),
-          child: FoodDiaryScreen(
-            store: store,
-            selectedDate: DateTime(2026, 3, 14),
+          child: Builder(
+            builder: (context) => HomeScreen(
+              store: store,
+              initialDate: DateTime(2026, 3, 14),
+              onAddFood: (date) => Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      FoodLogScreen(store: store, selectedDate: date),
+                ),
+              ),
+            ),
           ),
         ),
       ),
     );
-    await tester.tap(find.byKey(const Key('diary-add-food')));
+    await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
+    await tester.tap(find.byKey(const Key('home-food-log-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manual entry'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     await tester.tap(find.byTooltip('New category'));
@@ -134,9 +146,11 @@ void main() {
               size: Size(320, 700),
               textScaler: TextScaler.linear(1.3),
             ),
-            child: FoodDiaryScreen(
-              store: store,
-              selectedDate: DateTime(2026, 3, 14),
+            child: Scaffold(
+              body: FoodDiaryScreen(
+                store: store,
+                selectedDate: DateTime(2026, 3, 14),
+              ),
             ),
           ),
         ),

@@ -15,7 +15,6 @@ class HomeScreen extends StatefulWidget {
   final LocalMacroStore store;
   final DateTime? initialDate;
   final Future<void> Function(DateTime)? onAddFood;
-  final Future<void> Function(DateTime)? onOpenFoodDiary;
   final VoidCallback? onOpenWeightHistory;
   final UpdateController? updateController;
   final VoidCallback? onOpenSettings;
@@ -25,7 +24,6 @@ class HomeScreen extends StatefulWidget {
     required this.store,
     this.initialDate,
     this.onAddFood,
-    this.onOpenFoodDiary,
     this.onOpenWeightHistory,
     this.updateController,
     this.onOpenSettings,
@@ -40,6 +38,8 @@ class _HomeScreenState extends State<HomeScreen> {
   late AppSettings _settings;
   late List<FoodLogEntry> _foods;
   late List<CalorieAdjustment> _adjustments;
+  bool _foodDeletePending = false;
+  bool _foodDeleteError = false;
 
   @override
   void initState() {
@@ -66,27 +66,20 @@ class _HomeScreenState extends State<HomeScreen> {
   });
 
   Future<void> _pickDate() async {
+    final earliest = DateTime(1900);
+    final latest = DateTime(2200, 12, 31);
     final date = await showDatePicker(
       context: context,
       initialDate: _selectedDate,
-      firstDate: DateTime(1900),
-      lastDate: DateTime(2100),
+      firstDate: _selectedDate.isBefore(earliest) ? _selectedDate : earliest,
+      lastDate: _selectedDate.isAfter(latest) ? _selectedDate : latest,
     );
     if (date != null && mounted) setState(() => _selectedDate = date);
   }
 
   Future<void> _openFood(DateTime date) async {
     await widget.onAddFood?.call(date);
-    if (!mounted) return;
-    setState(() {
-      _foods = widget.store.listFoodEntries();
-      _adjustments = widget.store.listCalorieAdjustments();
-    });
-  }
-
-  Future<void> _openDiary(DateTime date) async {
-    await widget.onOpenFoodDiary?.call(date);
-    if (!mounted) return;
+    if (!mounted || _foodDeletePending) return;
     setState(() {
       _foods = widget.store.listFoodEntries();
       _adjustments = widget.store.listCalorieAdjustments();
@@ -147,6 +140,17 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final totals = _totals;
     return Scaffold(
+      bottomNavigationBar: _foodDeleteError
+          ? MaterialBanner(
+              content: const Text('Could not delete food. Please try again.'),
+              actions: [
+                TextButton(
+                  onPressed: () => setState(() => _foodDeleteError = false),
+                  child: const Text('Dismiss'),
+                ),
+              ],
+            )
+          : null,
       appBar: AppBar(
         title: const Row(
           mainAxisSize: MainAxisSize.min,
@@ -172,13 +176,6 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: widget.onOpenSettings,
               icon: const Icon(Icons.settings_outlined),
             ),
-          IconButton(
-            tooltip: 'Food diary',
-            onPressed: widget.onOpenFoodDiary == null
-                ? null
-                : () => _openDiary(_selectedDate),
-            icon: const Icon(Icons.menu_book_outlined),
-          ),
           IconButton(
             tooltip: 'Weight history',
             onPressed: widget.onOpenWeightHistory,
@@ -281,7 +278,12 @@ class _HomeScreenState extends State<HomeScreen> {
                     FoodDiaryScreen(
                       store: widget.store,
                       selectedDate: _selectedDate,
-                      embedded: true,
+                      onFoodDeletePendingChanged: (pending) {
+                        _foodDeletePending = pending;
+                      },
+                      onFoodDeleteError: () {
+                        if (mounted) setState(() => _foodDeleteError = true);
+                      },
                       onChanged: () {
                         if (!mounted) return;
                         setState(() {
