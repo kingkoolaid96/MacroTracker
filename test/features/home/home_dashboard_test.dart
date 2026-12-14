@@ -508,43 +508,36 @@ void main() {
     );
   });
 
-  testWidgets(
-    'exposes goal, grams, compact selection, and quick-add controls',
-    (tester) async {
-      Nutrient? editedNutrient;
-      var editedCalories = 0;
-      var macroSettingsOpened = 0;
-      var calorieAdjustmentTriggered = 0;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: Scaffold(
-            body: HomeDashboard(
-              totals: totals(),
-              calorieGoal: 2000,
-              visibleNutrients: const {Nutrient.protein},
-              nutrientGoals: const {Nutrient.protein: 100},
-              onEditCalorieGoal: () => editedCalories++,
-              onEditNutrientGoal: (nutrient) => editedNutrient = nutrient,
-              onCustomizeMacros: () => macroSettingsOpened++,
-              onAddCalories: () => calorieAdjustmentTriggered++,
-            ),
+  testWidgets('exposes goal, grams, and compact selection controls', (
+    tester,
+  ) async {
+    Nutrient? editedNutrient;
+    var editedCalories = 0;
+    var macroSettingsOpened = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: HomeDashboard(
+            totals: totals(),
+            calorieGoal: 2000,
+            visibleNutrients: const {Nutrient.protein},
+            nutrientGoals: const {Nutrient.protein: 100},
+            onEditCalorieGoal: () => editedCalories++,
+            onEditNutrientGoal: (nutrient) => editedNutrient = nutrient,
+            onCustomizeMacros: () => macroSettingsOpened++,
           ),
         ),
-      );
+      ),
+    );
 
-      await tester.tap(find.bySemanticsIdentifier('home-edit-calorie-goal'));
-      await tester.tap(find.bySemanticsIdentifier('home-edit-protein-goal'));
-      expect(find.byKey(const Key('home-macro-settings')), findsOneWidget);
-      await tester.tap(find.byTooltip('Choose macro bars'));
-      expect(macroSettingsOpened, 1);
-      await tester.ensureVisible(
-        find.bySemanticsIdentifier('home-quick-add-calories'),
-      );
-      await tester.tap(find.bySemanticsIdentifier('home-quick-add-calories'));
+    await tester.tap(find.bySemanticsIdentifier('home-edit-calorie-goal'));
+    await tester.tap(find.bySemanticsIdentifier('home-edit-protein-goal'));
+    expect(find.byKey(const Key('home-macro-settings')), findsOneWidget);
+    await tester.tap(find.byTooltip('Choose macro bars'));
+    expect(macroSettingsOpened, 1);
+    expect(find.text('Add calories'), findsNothing);
 
-      expect(editedCalories, 1);
-      expect(editedNutrient, Nutrient.protein);
-      expect(calorieAdjustmentTriggered, 1);
-    },
-  );
+    expect(editedCalories, 1);
+    expect(editedNutrient, Nutrient.protein);
+  });
 }

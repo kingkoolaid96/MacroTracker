@@ -27,6 +27,251 @@ void main() {
   });
 
   test(
+    'empty, absent and wrong-day category deletes are scoped no-ops',
+    () async {
+      final day = DateTime(2026, 4, 5);
+      await store.addFoodCategory(
+        FoodCategory(id: 'empty', date: day, name: 'Empty'),
+      );
+      await store.addFoodCategory(
+        FoodCategory(id: 'keep', date: day, name: 'Keep'),
+      );
+      final before = box.get('foodCategories');
+      await store.deleteFoodCategory(day.add(const Duration(days: 1)), 'empty');
+      await store.deleteFoodCategory(day, 'missing');
+      expect(box.get('foodCategories'), before);
+      await store.deleteFoodCategory(DateTime(2026, 4, 5, 23), 'empty');
+      expect(store.listFoodCategories(day).map((c) => c.id), ['keep']);
+      expect(box.get('foodEntries'), isNull);
+    },
+  );
+
+  test(
+    'category deletion preserves other records, raw data and totals after reopen',
+    () async {
+      final day = DateTime(2026, 4, 5);
+      final next = DateTime(2026, 4, 6);
+      await box.put(
+        'foodCategories',
+        jsonEncode([
+          {'id': 'target', 'date': '2026-04-05', 'name': 'Target', 'extra': 42},
+          {'id': 'other', 'date': '2026-04-05', 'name': 'Other', 'extra': 43},
+          {'id': 'target', 'date': '2026-04-06', 'name': 'Next'},
+        ]),
+      );
+      final records = [
+        {
+          'id': 'a',
+          'date': '2026-04-05',
+          'name': 'A',
+          'categoryId': 'target',
+          'nutrition': {
+            'calories': 100,
+            'fiberG': 2,
+            'proteinG': 3,
+            'fatG': 4,
+            'carbsG': 5,
+            'extra': 7,
+          },
+          'extra': 'saved',
+        },
+        {
+          'id': 'b',
+          'date': '2026-04-05',
+          'name': 'B',
+          'categoryId': 'other',
+          'nutrition': {'calories': 50},
+        },
+        {
+          'id': 'c',
+          'date': '2026-04-06',
+          'name': 'C',
+          'categoryId': 'target',
+          'nutrition': {'calories': 200},
+        },
+        {
+          'id': 'd',
+          'date': '2026-04-05',
+          'name': 'D',
+          'categoryId': null,
+          'nutrition': {'calories': null},
+        },
+      ];
+      await box.put('foodEntries', jsonEncode(records));
+      store.addCalorieAdjustment(_adjustment('adjustment', -10));
+      final before = DailyTotals.forDay(
+        day,
+        foods: store.listFoodEntries(),
+        calorieAdjustments: store.listCalorieAdjustments(),
+      );
+      await store.deleteFoodCategory(day, 'target');
+      await box.close();
+      box = await Hive.openBox<String>('macro-store');
+      final reopened = LocalMacroStore(box);
+      final after = DailyTotals.forDay(
+        day,
+        foods: reopened.listFoodEntries(),
+        calorieAdjustments: reopened.listCalorieAdjustments(),
+      );
+      expect(after.calories, before.calories);
+      expect(after.missingFoodCaloriesCount, before.missingFoodCaloriesCount);
+      for (final n in Nutrient.values) {
+        expect(after.nutrient(n).knownGrams, before.nutrient(n).knownGrams);
+        expect(
+          after.nutrient(n).missingFoodCount,
+          before.nutrient(n).missingFoodCount,
+        );
+      }
+      final expected = List<Map<String, Object?>>.from(
+        records.map((e) => Map<String, Object?>.from(e)),
+      );
+      expected[0]['categoryId'] = null;
+      expect(jsonDecode(box.get('foodEntries')!), expected);
+      expect(reopened.listFoodCategories(day).map((c) => c.id), ['other']);
+      expect(reopened.listFoodCategories(next).map((c) => c.id), ['target']);
+      expect(
+        (jsonDecode(box.get('foodCategories')!) as List).first['extra'],
+        43,
+      );
+    },
+  );
+
+  for (final failFoodWrite in [true, false]) {
+    test(
+      'category delete handles failure at ${failFoodWrite ? 'food' : 'category'} write and releases queue',
+      () async {
+        final fake = _DelayedBox();
+        final day = DateTime(2026, 4, 5);
+        final first = LocalMacroStore(fake);
+        final second = LocalMacroStore(fake);
+        final seedCategory = first.addFoodCategory(
+          FoodCategory(id: 'meal', date: day, name: 'Meal'),
+        );
+        fake.succeedNext();
+        await seedCategory;
+        final seedFood = first.addFoodEntry(
+          FoodLogEntry(
+            id: 'a',
+            date: day,
+            name: 'A',
+            categoryId: 'meal',
+            nutrition: const NutritionValues(calories: 50),
+          ),
+        );
+        fake.succeedNext();
+        await seedFood;
+        final deletion = first.deleteFoodCategory(day, 'meal');
+        final failure = expectLater(deletion, throwsStateError);
+        final next = second.addFoodEntry(_food('later', day));
+        expect(fake.pendingCount, 1);
+        if (!failFoodWrite) {
+          fake.succeedNext();
+          await Future<void>.delayed(Duration.zero);
+          expect(fake.pendingCount, 1);
+        }
+        fake.failNext();
+        await failure;
+        await Future<void>.delayed(Duration.zero);
+        expect(fake.pendingCount, 1);
+        fake.succeedNext();
+        await next;
+        expect(second.listFoodCategories(day).single.id, 'meal');
+        final entries = second.listFoodEntries();
+        expect(entries.map((e) => e.id), ['a', 'later']);
+        expect(entries.first.categoryId, failFoodWrite ? 'meal' : null);
+        expect(entries.first.nutrition.calories, 50);
+      },
+    );
+  }
+
+  test('category delete serializes both writes against other stores', () async {
+    final fake = _DelayedBox();
+    final day = DateTime(2026, 4, 5);
+    final first = LocalMacroStore(fake);
+    final second = LocalMacroStore(fake);
+    final category = first.addFoodCategory(
+      FoodCategory(id: 'meal', date: day, name: 'Meal'),
+    );
+    fake.succeedNext();
+    await category;
+    final seed = first.addFoodEntry(
+      FoodLogEntry(
+        id: 'a',
+        date: day,
+        name: 'A',
+        categoryId: 'meal',
+        nutrition: const NutritionValues(calories: 50),
+      ),
+    );
+    fake.succeedNext();
+    await seed;
+    final deletion = first.deleteFoodCategory(day, 'meal');
+    final invalid = second.addFoodEntry(
+      FoodLogEntry(
+        id: 'bad',
+        date: day,
+        name: 'Bad',
+        categoryId: 'meal',
+        nutrition: const NutritionValues(),
+      ),
+    );
+    final invalidFailure = expectLater(invalid, throwsStateError);
+    final valid = second.addFoodEntry(_food('good', day));
+    expect(fake.pendingCount, 1);
+    fake.succeedNext();
+    await Future<void>.delayed(Duration.zero);
+    expect(fake.pendingCount, 1);
+    expect(
+      second.listFoodCategories(day),
+      isEmpty,
+    ); // optimistic category write
+    fake.succeedNext();
+    await deletion;
+    await invalidFailure;
+    await Future<void>.delayed(Duration.zero);
+    expect(fake.pendingCount, 1);
+    fake.succeedNext();
+    await valid;
+    expect(second.listFoodEntries().map((e) => e.id), ['a', 'good']);
+    expect(second.listFoodEntries().first.categoryId, isNull);
+  });
+
+  test('ambiguous duplicate categories cannot cause mass deletion', () async {
+    final day = DateTime(2026, 4, 5);
+    final original = jsonEncode([
+      {'id': 'duplicate', 'date': '2026-04-05', 'name': 'One'},
+      {'id': 'duplicate', 'date': '2026-04-05', 'name': 'Two'},
+    ]);
+    await box.put('foodCategories', original);
+    await expectLater(
+      store.deleteFoodCategory(day, 'duplicate'),
+      throwsStateError,
+    );
+    expect(box.get('foodCategories'), original);
+    expect(box.get('foodEntries'), isNull);
+  });
+
+  test('deleting a populated category preserves its food', () async {
+    final day = DateTime(2026, 4, 5);
+    await store.addFoodCategory(
+      FoodCategory(id: 'meal', date: day, name: 'Meal'),
+    );
+    await store.addFoodEntry(
+      FoodLogEntry(
+        id: 'egg',
+        date: day,
+        name: 'Egg',
+        nutrition: const NutritionValues(calories: 75),
+        categoryId: 'meal',
+      ),
+    );
+    await store.deleteFoodCategory(day, 'meal');
+    expect(store.listFoodCategories(day), isEmpty);
+    expect(store.listFoodEntries().single.categoryId, isNull);
+    expect(store.listFoodEntries().single.nutrition.calories, 75);
+  });
+
+  test(
     'category and food writes report asynchronous storage failures',
     () async {
       final failing = LocalMacroStore(_FailingBox());

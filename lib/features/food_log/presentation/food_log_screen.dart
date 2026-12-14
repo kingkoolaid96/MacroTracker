@@ -40,9 +40,15 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   String? _searchError;
   List<FoodSearchResult> _results = const [];
   FoodSearchResult? _selected;
-  String? _categoryId;
+  String? _manualCategoryId;
+  String? _quickCategoryId;
+  String? _searchCategoryId;
   bool _saving = false;
   bool _categorySaving = false;
+  bool _quickCalories = false;
+  bool _quickSaved = false;
+  bool _manualHasDraft = false;
+  bool _searchSaved = false;
 
   @override
   void dispose() {
@@ -62,6 +68,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     final selectedTab = _tab;
     setState(() {
       _loading = true;
+      _searchSaved = false;
       _searchError = null;
       _results = const [];
       _selected = null;
@@ -118,8 +125,16 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     );
   }
 
-  Future<void> _save(FoodLogEntry entry) async {
+  Future<void> _save(
+    FoodLogEntry entry, {
+    required String? categoryId,
+    bool quick = false,
+    bool searched = false,
+  }) async {
     if (_saving || _categorySaving) return;
+    final preserveDraft =
+        searched &&
+        (_manualHasDraft || _manualCategoryId != null || _quickCalories);
     setState(() => _saving = true);
     final datedEntry = FoodLogEntry(
       id: entry.id,
@@ -130,12 +145,30 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
       ),
       name: entry.name,
       nutrition: entry.nutrition,
-      categoryId: _categoryId,
+      categoryId: categoryId,
     );
     try {
       await widget.store.addFoodEntry(datedEntry);
       if (!mounted) return;
-      setState(() => _saving = false);
+      setState(() {
+        _saving = false;
+        if (!preserveDraft) _quickCalories = false;
+        if (quick || preserveDraft) {
+          if (quick) _quickSaved = true;
+          if (preserveDraft) {
+            _searchSaved = true;
+            _searchGeneration++;
+            _selected = null;
+            _results = const [];
+            _queryController.clear();
+          }
+          _tab = widget.accessController == null ? 1 : 2;
+        }
+      });
+      if (quick || preserveDraft) {
+        widget.onSaved?.call();
+        return;
+      }
       await WidgetsBinding.instance.endOfFrame;
       if (!mounted) return;
       widget.onSaved?.call();
@@ -161,7 +194,17 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
 
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_saving && !_categorySaving,
+    canPop: !_saving && !_categorySaving && !_quickCalories,
+    onPopInvokedWithResult: (didPop, result) {
+      if (!didPop && !_saving && !_categorySaving && _quickCalories) {
+        final manualTab = widget.accessController == null ? 1 : 2;
+        if (_tab == manualTab) {
+          _closeQuickCalories();
+        } else {
+          _chooseSource(manualTab);
+        }
+      }
+    },
     child: Scaffold(
       appBar: AppBar(
         title: const Text('Log food'),
@@ -220,9 +263,12 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
                   ),
           ),
           Expanded(
-            child: (widget.accessController != null ? _tab == 2 : _tab == 1)
-                ? _manualView()
-                : _searchView(),
+            child: IndexedStack(
+              index: (widget.accessController != null ? _tab == 2 : _tab == 1)
+                  ? 1
+                  : 0,
+              children: [_searchView(), _manualView()],
+            ),
           ),
         ],
       ),
@@ -315,7 +361,10 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
         label: const Text('Back to results'),
       ),
       Text(result.name, style: Theme.of(context).textTheme.titleLarge),
-      _categorySelector(),
+      _categorySelector(
+        selectedId: _searchCategoryId,
+        onChanged: (id) => setState(() => _searchCategoryId = id),
+      ),
       const Text('Nutrition values are per 100 g; amount below is grams.'),
       TextField(
         key: const Key('food-amount'),
@@ -335,7 +384,11 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
       FilledButton(
         onPressed: _saving || _categorySaving || _amountGrams() == null
             ? null
-            : () => _save(_scaledEntry(result, _amountGrams()!)),
+            : () => _save(
+                _scaledEntry(result, _amountGrams()!),
+                categoryId: _searchCategoryId,
+                searched: true,
+              ),
         child: const Text('Log food'),
       ),
     ],
@@ -357,22 +410,87 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     return values.isEmpty ? 'Nutrition data unavailable.' : values.join(' · ');
   }
 
-  Widget _categorySelector() => FoodCategorySelector(
+  Widget _categorySelector({
+    required String? selectedId,
+    required ValueChanged<String?> onChanged,
+  }) => FoodCategorySelector(
     store: widget.store,
     date: widget.selectedDate,
-    selectedId: _categoryId,
+    selectedId: selectedId,
     enabled: !_saving,
     canChange: () => !_saving && !_categorySaving,
-    onChanged: (id) => setState(() => _categoryId = id),
+    onChanged: onChanged,
     onBusyChanged: (busy) {
       if (mounted) setState(() => _categorySaving = busy);
     },
   );
 
-  Widget _manualView() => ManualFoodLogForm(
-    onSubmit: _save,
-    categorySelector: _categorySelector(),
-    isSaving: _saving || _categorySaving,
+  void _closeQuickCalories() {
+    setState(() {
+      _quickCalories = false;
+      _tab = widget.accessController == null ? 1 : 2;
+    });
+  }
+
+  Widget _manualView() => IndexedStack(
+    index: _quickCalories ? 1 : 0,
+    children: [
+      ManualFoodLogForm(
+        onSubmit: (entry) => _save(entry, categoryId: _manualCategoryId),
+        onDraftChanged: (hasDraft) {
+          if (_manualHasDraft != hasDraft) {
+            setState(() => _manualHasDraft = hasDraft);
+          }
+        },
+        categorySelector: _categorySelector(
+          selectedId: _manualCategoryId,
+          onChanged: (id) => setState(() => _manualCategoryId = id),
+        ),
+        isSaving: _saving || _categorySaving,
+        header: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OutlinedButton.icon(
+              key: const Key('quick-add-calories'),
+              onPressed: _saving || _categorySaving
+                  ? null
+                  : () {
+                      FocusManager.instance.primaryFocus?.unfocus();
+                      setState(() {
+                        _quickCategoryId = _manualCategoryId;
+                        _quickCalories = true;
+                        _quickSaved = false;
+                      });
+                    },
+              icon: const Icon(Icons.add),
+              label: const Text('Add calories'),
+            ),
+            if (_quickSaved) const Text('Calories added.'),
+            if (_searchSaved) const Text('Food added.'),
+          ],
+        ),
+      ),
+      if (_quickCalories)
+        _QuickCaloriesForm(
+          searchSaved: _searchSaved,
+          categorySelector: _categorySelector(
+            selectedId: _quickCategoryId,
+            onChanged: (id) => setState(() => _quickCategoryId = id),
+          ),
+          isSaving: _saving || _categorySaving,
+          onCancel: _closeQuickCalories,
+          onSubmit: (calories) => _save(
+            FoodLogEntry(
+              id: const Uuid().v4(),
+              date: widget.selectedDate,
+              name: 'Added calories',
+              nutrition: NutritionValues(calories: calories),
+            ),
+            categoryId: _quickCategoryId,
+            quick: true,
+          ),
+        ),
+    ],
   );
 
   Future<void> _manageFoodSources() async {
@@ -431,4 +549,78 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
       _queryController.clear();
     });
   }
+}
+
+class _QuickCaloriesForm extends StatefulWidget {
+  const _QuickCaloriesForm({
+    required this.searchSaved,
+    required this.categorySelector,
+    required this.isSaving,
+    required this.onCancel,
+    required this.onSubmit,
+  });
+  final bool searchSaved;
+  final Widget categorySelector;
+  final bool isSaving;
+  final VoidCallback onCancel;
+  final ValueChanged<double> onSubmit;
+
+  @override
+  State<_QuickCaloriesForm> createState() => _QuickCaloriesFormState();
+}
+
+class _QuickCaloriesFormState extends State<_QuickCaloriesForm> {
+  final _controller = TextEditingController();
+  String? _error;
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(16),
+    children: [
+      Text('Add calories', style: Theme.of(context).textTheme.titleLarge),
+      if (widget.searchSaved) const Text('Food added.'),
+      const Text('Log calories only; other nutrients will be unknown.'),
+      widget.categorySelector,
+      TextField(
+        key: const Key('quick-calories-field'),
+        controller: _controller,
+        enabled: !widget.isSaving,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(
+          labelText: 'Calories (kcal)',
+          errorText: _error,
+        ),
+      ),
+      const SizedBox(height: 16),
+      Wrap(
+        spacing: 8,
+        children: [
+          TextButton(
+            onPressed: widget.isSaving ? null : widget.onCancel,
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: widget.isSaving
+                ? null
+                : () {
+                    final amount = double.tryParse(_controller.text.trim());
+                    if (amount == null || !amount.isFinite || amount <= 0) {
+                      setState(
+                        () => _error = 'Enter a finite amount greater than 0.',
+                      );
+                      return;
+                    }
+                    widget.onSubmit(amount);
+                  },
+            child: const Text('Add'),
+          ),
+        ],
+      ),
+    ],
+  );
 }

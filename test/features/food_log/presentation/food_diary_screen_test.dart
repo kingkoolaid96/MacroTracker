@@ -21,6 +21,99 @@ class _MemoryDiaryBox implements Box<String> {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _CategoryDeleteBox extends _MemoryDiaryBox {
+  bool delay = false;
+  bool failCategory = false;
+  final gate = Completer<void>();
+  @override
+  Future<void> put(dynamic key, String value) async {
+    if (delay && key == 'foodEntries') await gate.future;
+    if (failCategory && key == 'foodCategories') throw StateError('disk error');
+    items[key] = value;
+  }
+}
+
+class _StatefulDiaryOwner extends StatefulWidget {
+  const _StatefulDiaryOwner({
+    super.key,
+    required this.store,
+    required this.date,
+    required this.onRefresh,
+  });
+  final LocalMacroStore store;
+  final DateTime date;
+  final VoidCallback onRefresh;
+  @override
+  State<_StatefulDiaryOwner> createState() => _StatefulDiaryOwnerState();
+}
+
+class _StatefulDiaryOwnerState extends State<_StatefulDiaryOwner> {
+  bool showDiary = true;
+  void hideDiary() => setState(() => showDiary = false);
+  @override
+  Widget build(BuildContext context) => !showDiary
+      ? const Text('Owner still mounted')
+      : FoodDiaryScreen(
+          store: widget.store,
+          selectedDate: widget.date,
+          embedded: true,
+          onChanged: () {
+            if (!mounted) return;
+            setState(() => widget.onRefresh());
+          },
+        );
+}
+
+class _IntermediateWrapper extends StatefulWidget {
+  const _IntermediateWrapper({required this.child});
+  final Widget child;
+  @override
+  State<_IntermediateWrapper> createState() => _IntermediateWrapperState();
+}
+
+class _IntermediateWrapperState extends State<_IntermediateWrapper> {
+  @override
+  Widget build(BuildContext context) => widget.child;
+}
+
+class _RefreshOwner extends StatefulWidget {
+  const _RefreshOwner({super.key, required this.store, required this.day});
+  final LocalMacroStore store;
+  final DateTime day;
+  @override
+  State<_RefreshOwner> createState() => _RefreshOwnerState();
+}
+
+class _RefreshOwnerState extends State<_RefreshOwner> {
+  bool show = true;
+  late String status = readStatus();
+  int refreshes = 0;
+  String readStatus() =>
+      '${widget.store.listFoodCategories(widget.day).length}:${widget.store.listFoodEntries().single.categoryId ?? "none"}';
+  void removeWrapper() => setState(() => show = false);
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      Text('Status $status refreshes $refreshes'),
+      if (show)
+        _IntermediateWrapper(
+          child: FoodDiaryScreen(
+            store: widget.store,
+            selectedDate: widget.day,
+            embedded: true,
+            onChanged: () {
+              if (!mounted) return;
+              setState(() {
+                status = readStatus();
+                refreshes++;
+              });
+            },
+          ),
+        ),
+    ],
+  );
+}
+
 class _FailingDeleteBox extends _MemoryDiaryBox {
   bool failWrites = false;
   @override
@@ -76,6 +169,576 @@ void main() {
       ),
     );
   }
+
+  testWidgets('category deletion confirms and preserves foods', (tester) async {
+    final day = DateTime(2026, 3, 14);
+    await store.addFoodCategory(
+      FoodCategory(id: 'meal', date: day, name: 'Lunch'),
+    );
+    await store.addFoodEntry(
+      FoodLogEntry(
+        id: 'apple',
+        date: day,
+        name: 'Apple',
+        nutrition: const NutritionValues(calories: 95),
+        categoryId: 'meal',
+      ),
+    );
+    await pumpDiary(tester);
+    await tester.tap(find.byTooltip('Delete category Lunch'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Lunch'), findsWidgets);
+    expect(find.textContaining('March 14, 2026'), findsWidgets);
+    expect(find.textContaining('Uncategorized'), findsOneWidget);
+    expect(find.textContaining('No food or nutrition'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(store.listFoodCategories(day), hasLength(1));
+    await tester.tap(find.byTooltip('Delete category Lunch'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
+    await tester.pumpAndSettle();
+    expect(store.listFoodCategories(day), isEmpty);
+    expect(store.listFoodEntries().single.categoryId, isNull);
+    expect(store.listFoodEntries().single.nutrition.calories, 95);
+    expect(find.text('Apple'), findsOneWidget);
+  });
+
+  testWidgets('empty embedded category deletes only the selected day', (
+    tester,
+  ) async {
+    final today = DateTime(2026, 3, 14);
+    final tomorrow = DateTime(2026, 3, 15);
+    await store.addFoodCategory(
+      FoodCategory(id: 'today', date: today, name: 'Snack'),
+    );
+    await store.addFoodCategory(
+      FoodCategory(id: 'tomorrow', date: tomorrow, name: 'Snack'),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: FoodDiaryScreen(
+            store: store,
+            selectedDate: today,
+            embedded: true,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Delete category Snack'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
+    await tester.pumpAndSettle();
+    expect(store.listFoodCategories(today), isEmpty);
+    expect(store.listFoodCategories(tomorrow).single.id, 'tomorrow');
+    expect(find.byTooltip('Delete category Uncategorized'), findsNothing);
+  });
+
+  testWidgets(
+    'pending category delete blocks navigation and failure refreshes for retry',
+    (tester) async {
+      final delayed = _CategoryDeleteBox();
+      final local = LocalMacroStore(delayed);
+      final day = DateTime(2026, 3, 14);
+      await local.addFoodCategory(
+        FoodCategory(id: 'meal', date: day, name: 'Lunch'),
+      );
+      await local.addFoodEntry(
+        FoodLogEntry(
+          id: 'apple',
+          date: day,
+          name: 'Apple',
+          nutrition: const NutritionValues(calories: 95),
+          categoryId: 'meal',
+        ),
+      );
+      var changes = 0;
+      delayed.delay = true;
+      delayed.failCategory = true;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: FoodDiaryScreen(
+            store: local,
+            selectedDate: day,
+            onChanged: () => changes++,
+          ),
+        ),
+      );
+      await tester.tap(find.byTooltip('Delete category Lunch'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
+      await tester.pump();
+      await tester.binding.handlePopRoute();
+      await tester.pump();
+      expect(find.text('Deleting…'), findsOneWidget);
+      expect(
+        tester.widget<FilledButton>(find.byType(FilledButton)).onPressed,
+        isNull,
+      );
+      delayed.gate.complete();
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Could not delete category. Please try again.'),
+        findsOneWidget,
+      );
+      expect(changes, 1);
+      expect(local.listFoodEntries().single.categoryId, isNull);
+      expect(local.listFoodCategories(day), hasLength(1));
+      delayed.failCategory = false;
+      await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
+      await tester.pumpAndSettle();
+      expect(local.listFoodCategories(day), isEmpty);
+      expect(local.listFoodEntries().single.nutrition.calories, 95);
+      expect(changes, 2);
+    },
+  );
+
+  for (final fail in [false, true]) {
+    testWidgets(
+      'removed embedded diary handles ${fail ? 'failure' : 'success'} during delete',
+      (tester) async {
+        final delayed = _CategoryDeleteBox();
+        final local = LocalMacroStore(delayed);
+        final day = DateTime(2026, 3, 14);
+        await local.addFoodCategory(
+          FoodCategory(id: 'meal', date: day, name: 'Lunch'),
+        );
+        await local.addFoodEntry(
+          FoodLogEntry(
+            id: 'apple',
+            date: day,
+            name: 'Apple',
+            nutrition: const NutritionValues(calories: 95),
+            categoryId: 'meal',
+          ),
+        );
+        var changes = 0;
+        var showDiary = true;
+        late StateSetter updateParent;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: StatefulBuilder(
+              builder: (context, setState) {
+                updateParent = setState;
+                return Scaffold(
+                  body: showDiary
+                      ? FoodDiaryScreen(
+                          store: local,
+                          selectedDate: day,
+                          embedded: true,
+                          onChanged: () => changes++,
+                        )
+                      : const Text('Diary removed'),
+                );
+              },
+            ),
+          ),
+        );
+        await tester.tap(find.byTooltip('Delete category Lunch'));
+        await tester.pumpAndSettle();
+        delayed.delay = true;
+        delayed.failCategory = fail;
+        await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
+        await tester.pump();
+        updateParent(() => showDiary = false);
+        await tester.pump();
+        delayed.gate.complete();
+        await tester.pumpAndSettle();
+        expect(changes, 1);
+        if (fail) {
+          expect(
+            find.text('Could not delete category. Please try again.'),
+            findsOneWidget,
+          );
+          delayed.failCategory = false;
+          await tester.tap(
+            find.widgetWithText(FilledButton, 'Delete category'),
+          );
+          await tester.pumpAndSettle();
+          expect(changes, 2);
+        }
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text('Diary removed'), findsOneWidget);
+        expect(local.listFoodCategories(day), isEmpty);
+        expect(local.listFoodEntries().single.nutrition.calories, 95);
+        expect(tester.takeException(), isNull);
+      },
+    );
+
+    testWidgets(
+      'covered category deletion handles ${fail ? 'failure' : 'success'} without popping cover',
+      (tester) async {
+        final delayed = _CategoryDeleteBox();
+        final local = LocalMacroStore(delayed);
+        final day = DateTime(2026, 3, 14);
+        await local.addFoodCategory(
+          FoodCategory(id: 'meal', date: day, name: 'Lunch'),
+        );
+        await local.addFoodEntry(
+          FoodLogEntry(
+            id: 'apple',
+            date: day,
+            name: 'Apple',
+            nutrition: const NutritionValues(calories: 95),
+            categoryId: 'meal',
+          ),
+        );
+        final nav = GlobalKey<NavigatorState>();
+        var changes = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            navigatorKey: nav,
+            home: FoodDiaryScreen(
+              store: local,
+              selectedDate: day,
+              onChanged: () => changes++,
+            ),
+          ),
+        );
+        await tester.tap(find.byTooltip('Delete category Lunch'));
+        await tester.pumpAndSettle();
+        delayed.delay = true;
+        delayed.failCategory = fail;
+        await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
+        await tester.pump();
+        nav.currentState!.push(
+          MaterialPageRoute<void>(
+            builder: (_) => const Scaffold(body: Text('Cover route')),
+          ),
+        );
+        await tester.pumpAndSettle();
+        delayed.gate.complete();
+        await tester.pumpAndSettle();
+        expect(find.text('Cover route'), findsOneWidget);
+        expect(changes, 1);
+        nav.currentState!.pop();
+        await tester.pumpAndSettle();
+        if (fail) {
+          expect(
+            find.text('Could not delete category. Please try again.'),
+            findsOneWidget,
+          );
+          delayed.failCategory = false;
+          await tester.tap(
+            find.widgetWithText(FilledButton, 'Delete category'),
+          );
+          await tester.pumpAndSettle();
+          expect(changes, 2);
+        }
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text('Food diary'), findsOneWidget);
+        expect(local.listFoodCategories(day), isEmpty);
+        expect(local.listFoodEntries().single.nutrition.calories, 95);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  for (final fail in [false, true]) {
+    testWidgets(
+      'disposed callback owner while category deletion ${fail ? 'fails' : 'succeeds'}',
+      (tester) async {
+        final delayed = _CategoryDeleteBox();
+        final local = LocalMacroStore(delayed);
+        final day = DateTime(2026, 3, 14);
+        await local.addFoodCategory(
+          FoodCategory(id: 'meal', date: day, name: 'Lunch'),
+        );
+        await local.addFoodEntry(
+          FoodLogEntry(
+            id: 'apple',
+            date: day,
+            name: 'Apple',
+            nutrition: const NutritionValues(calories: 95),
+            categoryId: 'meal',
+          ),
+        );
+        late StateSetter replaceOwner;
+        var visible = true;
+        var refreshes = 0;
+        await tester.pumpWidget(
+          MaterialApp(
+            home: StatefulBuilder(
+              builder: (context, setState) {
+                replaceOwner = setState;
+                return Scaffold(
+                  body: visible
+                      ? _StatefulDiaryOwner(
+                          store: local,
+                          date: day,
+                          onRefresh: () => refreshes++,
+                        )
+                      : const Text('Replacement'),
+                );
+              },
+            ),
+          ),
+        );
+        await tester.tap(find.byTooltip('Delete category Lunch'));
+        await tester.pumpAndSettle();
+        delayed.delay = true;
+        delayed.failCategory = fail;
+        await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
+        await tester.pump();
+        replaceOwner(() => visible = false);
+        await tester.pump();
+        expect(find.byType(_StatefulDiaryOwner), findsNothing);
+        delayed.gate.complete();
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
+        expect(refreshes, 0);
+        if (fail) {
+          expect(
+            find.text('Could not delete category. Please try again.'),
+            findsOneWidget,
+          );
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+        }
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text('Replacement'), findsOneWidget);
+        expect(local.listFoodEntries().single.nutrition.calories, 95);
+      },
+    );
+  }
+
+  testWidgets('mounted stateful owner refreshes after its diary is removed', (
+    tester,
+  ) async {
+    final delayed = _CategoryDeleteBox();
+    final local = LocalMacroStore(delayed);
+    final day = DateTime(2026, 3, 14);
+    await local.addFoodCategory(
+      FoodCategory(id: 'meal', date: day, name: 'Lunch'),
+    );
+    await local.addFoodEntry(
+      FoodLogEntry(
+        id: 'apple',
+        date: day,
+        name: 'Apple',
+        nutrition: const NutritionValues(calories: 95),
+        categoryId: 'meal',
+      ),
+    );
+    final owner = GlobalKey<_StatefulDiaryOwnerState>();
+    var refreshes = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: _StatefulDiaryOwner(
+            key: owner,
+            store: local,
+            date: day,
+            onRefresh: () => refreshes++,
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.byTooltip('Delete category Lunch'));
+    await tester.pumpAndSettle();
+    delayed.delay = true;
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
+    await tester.pump();
+    owner.currentState!.hideDiary();
+    await tester.pump();
+    delayed.gate.complete();
+    await tester.pumpAndSettle();
+    expect(refreshes, 1);
+    expect(find.text('Owner still mounted'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final fail in [false, true]) {
+    for (final replaceOwner in [false, true]) {
+      testWidgets(
+        '${replaceOwner ? 'replacement owner' : 'surviving owner'} refreshes ${fail ? 'partial failure' : 'success'} under covered dialog',
+        (tester) async {
+          final box = _CategoryDeleteBox();
+          final local = LocalMacroStore(box);
+          final day = DateTime(2026, 3, 14);
+          await local.addFoodCategory(
+            FoodCategory(id: 'meal', date: day, name: 'Lunch'),
+          );
+          await local.addFoodEntry(
+            FoodLogEntry(
+              id: 'apple',
+              date: day,
+              name: 'Apple',
+              nutrition: const NutritionValues(calories: 95),
+              categoryId: 'meal',
+            ),
+          );
+          final nav = GlobalKey<NavigatorState>();
+          var generation = 0;
+          late StateSetter updateHost;
+          final ownerKey = GlobalKey<_RefreshOwnerState>();
+          await tester.pumpWidget(
+            MaterialApp(
+              navigatorKey: nav,
+              home: StatefulBuilder(
+                builder: (context, setState) {
+                  updateHost = setState;
+                  return Scaffold(
+                    body: _RefreshOwner(
+                      key: generation == 0
+                          ? ownerKey
+                          : const ValueKey('replacement'),
+                      store: local,
+                      day: day,
+                    ),
+                  );
+                },
+              ),
+            ),
+          );
+          expect(find.text('Status 1:meal refreshes 0'), findsOneWidget);
+          await tester.tap(find.byTooltip('Delete category Lunch'));
+          await tester.pumpAndSettle();
+          box.delay = true;
+          box.failCategory = fail;
+          await tester.tap(
+            find.widgetWithText(FilledButton, 'Delete category'),
+          );
+          await tester.pump();
+          if (replaceOwner) {
+            updateHost(() => generation = 1);
+          } else {
+            ownerKey.currentState!.removeWrapper();
+          }
+          await tester.pump();
+          nav.currentState!.push(
+            MaterialPageRoute<void>(
+              builder: (_) => const Scaffold(body: Text('Cover route')),
+            ),
+          );
+          await tester.pumpAndSettle();
+          box.gate.complete();
+          await tester.pumpAndSettle();
+          expect(find.text('Cover route'), findsOneWidget);
+          nav.currentState!.pop();
+          await tester.pumpAndSettle();
+          if (fail) {
+            expect(
+              find.text('Could not delete category. Please try again.'),
+              findsOneWidget,
+            );
+            await tester.tap(find.text('Cancel'));
+            await tester.pumpAndSettle();
+          }
+          expect(find.byType(AlertDialog), findsNothing);
+          expect(
+            find.text('Status ${fail ? '1' : '0'}:none refreshes 1'),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+        },
+      );
+    }
+  }
+
+  for (final fail in [false, true]) {
+    testWidgets(
+      'notification exception is reported without blocking ${fail ? 'failure recovery' : 'success closure'}',
+      (tester) async {
+        final reported = <FlutterErrorDetails>[];
+        final previous = FlutterError.onError;
+        FlutterError.onError = reported.add;
+        addTearDown(() => FlutterError.onError = previous);
+        final box = _CategoryDeleteBox();
+        final local = LocalMacroStore(box);
+        final day = DateTime(2026, 3, 14);
+        await local.addFoodCategory(
+          FoodCategory(id: 'meal', date: day, name: 'Lunch'),
+        );
+        await local.addFoodEntry(
+          FoodLogEntry(
+            id: 'apple',
+            date: day,
+            name: 'Apple',
+            nutrition: const NutritionValues(calories: 95),
+            categoryId: 'meal',
+          ),
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            home: FoodDiaryScreen(
+              store: local,
+              selectedDate: day,
+              onChanged: () => throw StateError('notification error'),
+            ),
+          ),
+        );
+        await tester.tap(find.byTooltip('Delete category Lunch'));
+        await tester.pumpAndSettle();
+        box.failCategory = fail;
+        await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
+        await tester.pumpAndSettle();
+        expect(reported, hasLength(1));
+        expect(
+          reported.single.exception.toString(),
+          contains('notification error'),
+        );
+        if (fail) {
+          expect(
+            find.text('Could not delete category. Please try again.'),
+            findsOneWidget,
+          );
+          expect(
+            tester
+                .widget<FilledButton>(
+                  find.widgetWithText(FilledButton, 'Delete category'),
+                )
+                .onPressed,
+            isNotNull,
+          );
+          await tester.tap(find.text('Cancel'));
+          await tester.pumpAndSettle();
+        }
+        expect(find.byType(AlertDialog), findsNothing);
+        expect(find.text('Food diary'), findsOneWidget);
+      },
+    );
+  }
+
+  testWidgets('category deletion fits a narrow screen with large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await store.addFoodCategory(
+      FoodCategory(
+        id: 'long',
+        date: selectedDate,
+        name: 'A very long meal category name for dinner',
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(1.6)),
+          child: child!,
+        ),
+        home: FoodDiaryScreen(store: store, selectedDate: selectedDate),
+      ),
+    );
+    await tester.tap(
+      find.byTooltip(
+        'Delete category A very long meal category name for dinner',
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.textContaining('No food or nutrition'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('category save failure is visible inside the diary dialog', (
     tester,

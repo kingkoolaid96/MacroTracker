@@ -63,6 +63,37 @@ class LocalMacroStore {
     });
   }
 
+  /// Removes a category on its calendar day without deleting any food.
+  /// If category persistence fails after food persistence, the food remains
+  /// safely uncategorized and the error is returned to the caller.
+  Future<void> deleteFoodCategory(DateTime date, String categoryId) {
+    return _serializeWrite(() async {
+      final day = _dateToJson(date);
+      final categories = _readList(_categoriesKey, (json) => json);
+      final matching = categories.where((json) {
+        final category = _categoryFromJson(json);
+        return category.id == categoryId && _dateToJson(category.date) == day;
+      }).toList();
+      if (matching.isEmpty) return;
+      if (matching.length != 1) {
+        throw StateError('Ambiguous food category for selected day');
+      }
+
+      final foods = _readList(_foodsKey, (json) => json);
+      var changed = false;
+      for (var i = 0; i < foods.length; i++) {
+        final food = _foodFromJson(foods[i]);
+        if (food.categoryId == categoryId && _dateToJson(food.date) == day) {
+          foods[i] = {...foods[i], 'categoryId': null};
+          changed = true;
+        }
+      }
+      if (changed) await _writeList(_foodsKey, foods, (json) => json);
+      categories.removeWhere((json) => matching.contains(json));
+      await _writeList(_categoriesKey, categories, (json) => json);
+    });
+  }
+
   Future<void> addFoodEntry(FoodLogEntry entry) {
     return _serializeWrite(() {
       _validateFoodCategory(entry);

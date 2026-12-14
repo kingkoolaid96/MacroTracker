@@ -19,6 +19,9 @@ class FoodDiaryScreen extends StatefulWidget {
   final LocalMacroStore store;
   final DateTime selectedDate;
   final ValueChanged<DateTime>? onDateChanged;
+
+  /// May be called after this diary is disposed, including after a partial
+  /// category deletion. Owners that use State.setState must check mounted.
   final VoidCallback? onChanged;
   final bool embedded;
 
@@ -27,8 +30,24 @@ class FoodDiaryScreen extends StatefulWidget {
 }
 
 class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
+  static final _diaries = Expando<Set<_FoodDiaryScreenState>>();
   late DateTime _selectedDate = _calendarDate(widget.selectedDate);
   bool _deleting = false;
+
+  void _register(LocalMacroStore store) =>
+      (_diaries[store] ??= <_FoodDiaryScreenState>{}).add(this);
+
+  @override
+  void initState() {
+    super.initState();
+    _register(widget.store);
+  }
+
+  @override
+  void dispose() {
+    _diaries[widget.store]?.remove(this);
+    super.dispose();
+  }
 
   static DateTime _calendarDate(DateTime date) =>
       DateTime(date.year, date.month, date.day);
@@ -36,6 +55,10 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
   @override
   void didUpdateWidget(covariant FoodDiaryScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.store != widget.store) {
+      _diaries[oldWidget.store]?.remove(this);
+      _register(widget.store);
+    }
     if (_calendarDate(oldWidget.selectedDate) !=
         _calendarDate(widget.selectedDate)) {
       _selectedDate = _calendarDate(widget.selectedDate);
@@ -53,7 +76,6 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
   List<Widget> _groupedEntries(BuildContext context) {
     final entries = _entries;
     final categories = _categories;
-    if (categories.isEmpty) return entries.map(_entryTile).toList();
     final ids = categories.map((category) => category.id).toSet();
     final unassigned = entries.where(
       (entry) => !ids.contains(entry.categoryId),
@@ -65,6 +87,7 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
           category.id,
           category.name,
           entries.where((entry) => entry.categoryId == category.id),
+          category: category,
         ),
       if (unassigned.isNotEmpty)
         _categoryGroup(context, 'uncategorized', 'Uncategorized', unassigned),
@@ -75,18 +98,170 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
     BuildContext context,
     String id,
     String name,
-    Iterable<FoodLogEntry> entries,
-  ) => Column(
+    Iterable<FoodLogEntry> entries, {
+    FoodCategory? category,
+  }) => Column(
     key: Key('food-category-group-$id'),
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Padding(
-        padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
-        child: Text(name, style: Theme.of(context).textTheme.titleMedium),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(name, style: Theme.of(context).textTheme.titleMedium),
+            ),
+            if (category != null)
+              IconButton(
+                key: Key('delete-category-$id'),
+                tooltip: 'Delete category $name',
+                onPressed: _deleting ? null : () => _deleteCategory(category),
+                icon: const Icon(Icons.delete_outline),
+              ),
+          ],
+        ),
       ),
       for (final entry in entries) _entryTile(entry),
     ],
   );
+
+  Future<void> _deleteCategory(FoodCategory category) async {
+    if (_deleting) return;
+    final date = _selectedDate;
+    final store = widget.store;
+    final onChanged = widget.onChanged;
+    final dateLabel = MaterialLocalizations.of(context).formatFullDate(date);
+    var saving = false;
+    String? error;
+    await showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, updateDialog) => PopScope(
+          canPop: !saving,
+          child: AlertDialog(
+            title: const Text('Delete category?'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Delete ${category.name} on $dateLabel? Foods will be moved to Uncategorized. No food or nutrition will be deleted.',
+                  ),
+                  if (error != null) ...[
+                    const SizedBox(height: 12),
+                    Text(
+                      error!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: saving
+                    ? null
+                    : () => Navigator.of(dialogContext).pop(),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                onPressed: saving
+                    ? null
+                    : () async {
+                        if (saving || _deleting) return;
+                        updateDialog(() {
+                          saving = true;
+                          error = null;
+                        });
+                        if (mounted) {
+                          setState(() => _deleting = true);
+                        } else {
+                          _deleting = true;
+                        }
+                        final navigator = Navigator.of(dialogContext);
+                        final route = ModalRoute.of(dialogContext);
+                        var failed = false;
+                        try {
+                          await store.deleteFoodCategory(date, category.id);
+                        } catch (_) {
+                          failed = true;
+                        }
+                        if (mounted) {
+                          setState(() => _deleting = false);
+                        } else {
+                          _deleting = false;
+                        }
+                        final notificationErrors = <FlutterErrorDetails>[];
+                        void notify(VoidCallback? callback) {
+                          if (callback == null) return;
+                          try {
+                            callback();
+                          } catch (error, stack) {
+                            notificationErrors.add(
+                              FlutterErrorDetails(
+                                exception: error,
+                                stack: stack,
+                                library: 'food diary',
+                                context: ErrorDescription(
+                                  'notifying a category deletion',
+                                ),
+                              ),
+                            );
+                          }
+                        }
+
+                        notify(onChanged);
+                        // A replacement diary may have loaded while the write
+                        // was pending. Refresh all other live views of this store.
+                        for (final diary in List<_FoodDiaryScreenState>.of(
+                          _diaries[store] ?? const <_FoodDiaryScreenState>{},
+                        )) {
+                          if (!diary.mounted || identical(diary, this)) {
+                            continue;
+                          }
+                          notify(() {
+                            diary.setState(() {});
+                            diary.widget.onChanged?.call();
+                          });
+                        }
+                        try {
+                          if (dialogContext.mounted) {
+                            updateDialog(() {
+                              saving = false;
+                              error = failed
+                                  ? 'Could not delete category. Please try again.'
+                                  : null;
+                            });
+                            if (!failed) {
+                              await WidgetsBinding.instance.endOfFrame;
+                              if (navigator.mounted &&
+                                  route?.isActive == true) {
+                                if (route!.isCurrent) {
+                                  navigator.pop();
+                                } else {
+                                  navigator.removeRoute(route);
+                                }
+                              }
+                            }
+                          }
+                        } finally {
+                          for (final details in notificationErrors) {
+                            FlutterError.reportError(details);
+                          }
+                        }
+                      },
+                child: Text(saving ? 'Deleting…' : 'Delete category'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 
   Future<void> _selectDate() async {
     final date = await showDatePicker(

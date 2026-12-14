@@ -18,7 +18,6 @@ class HomeDashboard extends StatelessWidget {
   final VoidCallback? onEditCalorieGoal;
   final ValueChanged<Nutrient>? onEditNutrientGoal;
   final VoidCallback? onCustomizeMacros;
-  final VoidCallback? onAddCalories;
 
   const HomeDashboard({
     super.key,
@@ -30,10 +29,7 @@ class HomeDashboard extends StatelessWidget {
     this.onEditCalorieGoal,
     this.onEditNutrientGoal,
     this.onCustomizeMacros,
-    this.onAddCalories,
   });
-
-  static const double quickAddCalories = 100;
 
   @override
   Widget build(BuildContext context) {
@@ -92,11 +88,6 @@ class HomeDashboard extends StatelessWidget {
                               : 'Edit calorie goal',
                         ),
                       )._withIdentifier('home-edit-calorie-goal'),
-                      OutlinedButton.icon(
-                        onPressed: onAddCalories,
-                        icon: const Icon(Icons.add),
-                        label: const Text('Add calories'),
-                      )._withIdentifier('home-quick-add-calories'),
                     ],
                   ),
                 ],

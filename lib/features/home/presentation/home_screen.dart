@@ -38,7 +38,6 @@ class _HomeScreenState extends State<HomeScreen> {
   late AppSettings _settings;
   late List<FoodLogEntry> _foods;
   late List<CalorieAdjustment> _adjustments;
-  int _calorieEntrySequence = 0;
 
   @override
   void initState() {
@@ -90,34 +89,6 @@ class _HomeScreenState extends State<HomeScreen> {
       _foods = widget.store.listFoodEntries();
       _adjustments = widget.store.listCalorieAdjustments();
     });
-  }
-
-  Future<void> _addCalories() async {
-    final calories = await showDialog<double>(
-      context: context,
-      builder: (context) => const _AddCaloriesDialog(),
-    );
-    if (calories == null || !mounted) return;
-
-    final entry = FoodLogEntry(
-      id: 'home-calories-${DateTime.now().microsecondsSinceEpoch}-${_calorieEntrySequence++}',
-      date: _selectedDate,
-      name: 'Added calories',
-      nutrition: NutritionValues(calories: calories),
-    );
-    try {
-      await widget.store.addFoodEntry(entry);
-      if (mounted) setState(() => _foods = widget.store.listFoodEntries());
-    } catch (_) {
-      if (mounted) {
-        setState(() => _foods = widget.store.listFoodEntries());
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Could not save calories. Please try again.'),
-          ),
-        );
-      }
-    }
   }
 
   Future<void> _configureMacros() async {
@@ -272,7 +243,6 @@ class _HomeScreenState extends State<HomeScreen> {
                           onEditCalorieGoal: _editCalorieGoal,
                           onEditNutrientGoal: _editNutrientGoal,
                           onCustomizeMacros: _configureMacros,
-                          onAddCalories: _addCalories,
                         ),
                       ),
                     ),
@@ -301,10 +271,13 @@ class _HomeScreenState extends State<HomeScreen> {
                       store: widget.store,
                       selectedDate: _selectedDate,
                       embedded: true,
-                      onChanged: () => setState(() {
-                        _foods = widget.store.listFoodEntries();
-                        _adjustments = widget.store.listCalorieAdjustments();
-                      }),
+                      onChanged: () {
+                        if (!mounted) return;
+                        setState(() {
+                          _foods = widget.store.listFoodEntries();
+                          _adjustments = widget.store.listCalorieAdjustments();
+                        });
+                      },
                     ),
                   ],
                 ),
@@ -372,55 +345,6 @@ class _GoalDialogState extends State<_GoalDialog> {
           Navigator.pop(context, parsed);
         },
         child: const Text("Save"),
-      ),
-    ],
-  );
-}
-
-class _AddCaloriesDialog extends StatefulWidget {
-  const _AddCaloriesDialog();
-
-  @override
-  State<_AddCaloriesDialog> createState() => _AddCaloriesDialogState();
-}
-
-class _AddCaloriesDialogState extends State<_AddCaloriesDialog> {
-  final controller = TextEditingController();
-  String? errorText;
-
-  @override
-  void dispose() {
-    controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: const Text('Add calories'),
-    content: TextField(
-      controller: controller,
-      autofocus: true,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      decoration: InputDecoration(
-        labelText: 'Calories (kcal)',
-        errorText: errorText,
-      ),
-    ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: const Text('Cancel'),
-      ),
-      FilledButton(
-        onPressed: () {
-          final amount = double.tryParse(controller.text.trim());
-          if (amount == null || !amount.isFinite || amount <= 0) {
-            setState(() => errorText = 'Enter a finite amount greater than 0.');
-            return;
-          }
-          Navigator.pop(context, amount);
-        },
-        child: const Text('Add'),
       ),
     ],
   );

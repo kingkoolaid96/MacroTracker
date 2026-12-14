@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -114,69 +112,6 @@ void main() {
     expect(find.byTooltip('App updates'), findsOneWidget);
   });
 
-  testWidgets(
-    'failed pending calorie save refreshes optimistic dashboard totals',
-    (tester) async {
-      final delayed = _FailingOptimisticFoodBox();
-      final pendingStore = LocalMacroStore(delayed);
-      await tester.pumpWidget(
-        MaterialApp(
-          home: HomeScreen(
-            store: pendingStore,
-            initialDate: DateTime(2026, 12, 2),
-            onAddFood: (_) async {},
-          ),
-        ),
-      );
-      await tester.tap(find.bySemanticsIdentifier('home-quick-add-calories'));
-      await tester.pumpAndSettle();
-      await tester.enterText(find.byType(TextField), '75');
-      await tester.tap(find.text('Add'));
-      await tester.pump(const Duration(milliseconds: 300));
-      await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
-      await tester.tap(find.byKey(const Key('home-food-log-add')));
-      await tester.pumpAndSettle();
-      expect(find.text('75 kcal'), findsOneWidget);
-      delayed.gate.completeError(StateError('disk error'));
-      await tester.pumpAndSettle();
-      expect(find.text('75 kcal'), findsNothing);
-      expect(
-        find.text('Could not save calories. Please try again.'),
-        findsOneWidget,
-      );
-      expect(pendingStore.listFoodEntries(), isEmpty);
-    },
-  );
-
-  testWidgets('pending calorie save does not double count after a reload', (
-    tester,
-  ) async {
-    final delayed = _PendingFoodBox();
-    final pendingStore = LocalMacroStore(delayed);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: HomeScreen(
-          store: pendingStore,
-          initialDate: DateTime(2026, 12, 2),
-          onAddFood: (_) async {},
-        ),
-      ),
-    );
-    await tester.tap(find.bySemanticsIdentifier('home-quick-add-calories'));
-    await tester.pumpAndSettle();
-    await tester.enterText(find.byType(TextField), '75');
-    await tester.tap(find.text('Add'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
-    await tester.tap(find.byKey(const Key('home-food-log-add')));
-    await tester.pumpAndSettle();
-    delayed.gate.complete();
-    await tester.pumpAndSettle();
-    expect(find.text('75 kcal'), findsOneWidget);
-    expect(find.text('150 kcal'), findsNothing);
-    expect(pendingStore.listFoodEntries(), hasLength(1));
-  });
-
   testWidgets('shows the three compact macro bars side by side on desktop', (
     tester,
   ) async {
@@ -259,56 +194,6 @@ void main() {
     expect(find.bySemanticsIdentifier('home-add-food'), findsNothing);
   });
 
-  testWidgets('logs added calories as an editable removable food entry', (
-    tester,
-  ) async {
-    final day = DateTime(2026, 12, 2);
-    await tester.pumpWidget(
-      MaterialApp(
-        home: HomeScreen(store: store, initialDate: day),
-      ),
-    );
-
-    await tester.ensureVisible(
-      find.bySemanticsIdentifier('home-quick-add-calories'),
-    );
-    await tester.pump();
-    await tester.tap(find.bySemanticsIdentifier('home-quick-add-calories'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.enterText(find.byType(TextField), '75');
-    await tester.tap(find.text('Add'));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(store.listCalorieAdjustments(), isEmpty);
-    expect(store.listFoodEntries(), hasLength(1));
-    expect(store.listFoodEntries().single.name, 'Added calories');
-    expect(store.listFoodEntries().single.nutrition.calories, 75);
-    expect(store.listFoodEntries().single.nutrition.proteinG, isNull);
-    expect(find.text('Added calories'), findsOneWidget);
-    expect(find.byTooltip('Edit Added calories'), findsOneWidget);
-    expect(find.byTooltip('Delete Added calories'), findsOneWidget);
-
-    await tester.ensureVisible(find.byTooltip('Edit Added calories'));
-    await tester.pump();
-    await tester.tap(find.byTooltip('Edit Added calories'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.enterText(find.byKey(const Key('calories-field')), '90');
-    await tester.ensureVisible(find.text('Save changes'));
-    await tester.tap(find.text('Save changes'));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(store.listFoodEntries().single.nutrition.calories, 90);
-
-    await tester.ensureVisible(find.byTooltip('Delete Added calories'));
-    await tester.pump();
-    await tester.tap(find.byTooltip('Delete Added calories'));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('Delete Added calories from this day?'), findsOneWidget);
-    await tester.tap(find.text('Delete'));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(store.listFoodEntries(), isEmpty);
-    expect(store.listCalorieAdjustments(), isEmpty);
-  });
-
   testWidgets('shows selected-day food log entries below the dashboard', (
     tester,
   ) async {
@@ -342,110 +227,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text('Tomorrow food'), findsOneWidget);
     expect(find.text('Today food'), findsNothing);
-  });
-
-  testWidgets('prompts for a calorie-only adjustment on the selected day', (
-    tester,
-  ) async {
-    final day = DateTime(2026, 12, 2);
-    store.addFoodEntry(
-      FoodLogEntry(
-        id: 'day-1',
-        date: day,
-        name: 'First',
-        nutrition: const NutritionValues(calories: 200, proteinG: 4),
-      ),
-    );
-    store.addFoodEntry(
-      FoodLogEntry(
-        id: 'day-2',
-        date: day.add(const Duration(days: 1)),
-        name: 'Second',
-        nutrition: const NutritionValues(calories: 300, proteinG: 5),
-      ),
-    );
-    await tester.pumpWidget(
-      MaterialApp(
-        home: HomeScreen(store: store, initialDate: day),
-      ),
-    );
-
-    await tester.tap(find.byTooltip('Next day'));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('300 kcal'), findsOneWidget);
-    await tester.tap(find.byTooltip('Previous day'));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.text('200 kcal'), findsOneWidget);
-    await tester.ensureVisible(
-      find.bySemanticsIdentifier('home-quick-add-calories'),
-    );
-    await tester.pump();
-    await tester.tap(find.bySemanticsIdentifier('home-quick-add-calories'));
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(find.byType(TextField), findsOneWidget);
-    await tester.enterText(find.byType(TextField), '75');
-    await tester.tap(find.text('Add'));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(find.text('275 kcal'), findsOneWidget);
-    expect(find.text('4 g known · incomplete'), findsOneWidget);
-    expect(store.listCalorieAdjustments(), isEmpty);
-    expect(store.listFoodEntries(), hasLength(3));
-    final addedCalories = store.listFoodEntries().singleWhere(
-      (entry) => entry.name == 'Added calories',
-    );
-    expect(addedCalories.nutrition.calories, 75);
-    expect(addedCalories.nutrition.proteinG, isNull);
-    expect(addedCalories.date, day);
-  });
-
-  testWidgets('rejects non-finite and non-positive calorie amounts', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: HomeScreen(store: store, initialDate: DateTime(2026, 12, 2)),
-      ),
-    );
-    await tester.ensureVisible(
-      find.bySemanticsIdentifier('home-quick-add-calories'),
-    );
-    await tester.pump();
-    await tester.tap(find.bySemanticsIdentifier('home-quick-add-calories'));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    for (final invalid in ['0', '-1', 'NaN', 'Infinity', 'abc']) {
-      await tester.enterText(find.byType(TextField), invalid);
-      await tester.tap(find.text('Add'));
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(
-        find.text('Enter a finite amount greater than 0.'),
-        findsOneWidget,
-      );
-      expect(store.listCalorieAdjustments(), isEmpty);
-    }
-  });
-
-  testWidgets('canceling a calorie adjustment leaves storage unchanged', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        home: HomeScreen(store: store, initialDate: DateTime(2026, 12, 2)),
-      ),
-    );
-    await tester.ensureVisible(
-      find.bySemanticsIdentifier('home-quick-add-calories'),
-    );
-    await tester.pump();
-    await tester.tap(find.bySemanticsIdentifier('home-quick-add-calories'));
-    await tester.pump(const Duration(milliseconds: 300));
-    await tester.enterText(find.byType(TextField), '50');
-    await tester.tap(find.text('Cancel'));
-    await tester.pump(const Duration(milliseconds: 300));
-
-    expect(store.listCalorieAdjustments(), isEmpty);
-    expect(store.listFoodEntries(), isEmpty);
   });
 
   testWidgets(
@@ -678,35 +459,6 @@ class _UpdateGateway implements UpdateGateway {
       UpdateInstallResult.installerStarted;
   @override
   Future<void> openInstallPermissionSettings() async {}
-}
-
-class _FailingOptimisticFoodBox extends _MemoryBox {
-  final gate = Completer<void>();
-  @override
-  Future<void> put(dynamic key, String value) async {
-    final previous = _values[key];
-    _values[key] = value;
-    if (key != 'foodEntries') return;
-    try {
-      await gate.future;
-    } catch (_) {
-      if (previous == null) {
-        _values.remove(key);
-      } else {
-        _values[key] = previous;
-      }
-      rethrow;
-    }
-  }
-}
-
-class _PendingFoodBox extends _MemoryBox {
-  final gate = Completer<void>();
-  @override
-  Future<void> put(dynamic key, String value) async {
-    _values[key] = value;
-    if (key == 'foodEntries') await gate.future;
-  }
 }
 
 class _MemoryBox implements Box<String> {

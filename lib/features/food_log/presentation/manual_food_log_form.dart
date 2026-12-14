@@ -10,6 +10,8 @@ class ManualFoodLogForm extends StatefulWidget {
     required this.onSubmit,
     this.initialEntry,
     this.categorySelector,
+    this.header,
+    this.onDraftChanged,
     this.isSaving = false,
     this.errorText,
   });
@@ -17,6 +19,8 @@ class ManualFoodLogForm extends StatefulWidget {
   final ValueChanged<FoodLogEntry> onSubmit;
   final FoodLogEntry? initialEntry;
   final Widget? categorySelector;
+  final Widget? header;
+  final ValueChanged<bool>? onDraftChanged;
   final bool isSaving;
   final String? errorText;
 
@@ -105,6 +109,16 @@ class _ManualFoodLogFormState extends State<ManualFoodLogForm> {
   @override
   Widget build(BuildContext context) => Form(
     key: _formKey,
+    onChanged: () => widget.onDraftChanged?.call(
+      [
+        _nameController,
+        _caloriesController,
+        _fiberController,
+        _proteinController,
+        _fatController,
+        _carbohydratesController,
+      ].any((controller) => controller.text.isNotEmpty),
+    ),
     child: LayoutBuilder(
       builder: (context, constraints) => Column(
         children: [
@@ -114,6 +128,10 @@ class _ManualFoodLogFormState extends State<ManualFoodLogForm> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (widget.header != null) ...[
+                    widget.header!,
+                    const SizedBox(height: 12),
+                  ],
                   if (widget.categorySelector != null) ...[
                     widget.categorySelector!,
                     const SizedBox(height: 12),
