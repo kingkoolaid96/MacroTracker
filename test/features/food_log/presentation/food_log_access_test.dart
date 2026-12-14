@@ -208,7 +208,12 @@ void main() {
     await tester.pump();
     await tester.enterText(find.byKey(const Key('food-search-query')), 'pear');
     pending.pending.complete([
-      const FoodSearchResult(source: 'OFF', id: 'a', name: 'Old apple'),
+      const FoodSearchResult(
+        source: 'OFF',
+        id: 'a',
+        name: 'Old apple',
+        caloriesKcalPer100g: 10,
+      ),
     ]);
     await tester.pumpAndSettle();
     expect(find.text('Old apple'), findsNothing);
@@ -240,7 +245,12 @@ void main() {
     await tester.pump();
     await access.saveUsdaKey('second');
     pending.pending.complete([
-      const FoodSearchResult(source: 'USDA', id: 'r', name: 'Old rice'),
+      const FoodSearchResult(
+        source: 'USDA',
+        id: 'r',
+        name: 'Old rice',
+        caloriesKcalPer100g: 10,
+      ),
     ]);
     await tester.pumpAndSettle();
     expect(find.text('Old rice'), findsNothing);
@@ -634,7 +644,12 @@ void main() {
       await tester.tap(find.byKey(const Key('source-usda')));
       await tester.pump();
       off.pending.complete([
-        const FoodSearchResult(source: 'OFF', id: '1', name: 'Stale apple'),
+        const FoodSearchResult(
+          source: 'OFF',
+          id: '1',
+          name: 'Stale apple',
+          caloriesKcalPer100g: 10,
+        ),
       ]);
       await tester.pumpAndSettle();
       expect(find.text('Stale apple'), findsNothing);

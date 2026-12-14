@@ -12,7 +12,12 @@ import 'package:macro_tracker/features/home/presentation/home_screen.dart';
 class Source implements FoodSearchSource {
   @override
   Future<List<FoodSearchResult>> search(String query) async => const [
-    FoodSearchResult(source: 'test', id: '1', name: 'Apple'),
+    FoodSearchResult(
+      source: 'test',
+      id: '1',
+      name: 'Apple',
+      caloriesKcalPer100g: 52,
+    ),
   ];
 }
 

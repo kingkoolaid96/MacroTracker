@@ -186,8 +186,18 @@ void main() {
   ) async {
     final delayed = _DelayedCategoryBox();
     final source = _FakeSource(const [
-      FoodSearchResult(source: 'test', id: '1', name: 'Apple'),
-      FoodSearchResult(source: 'test', id: '2', name: 'Banana'),
+      FoodSearchResult(
+        source: 'test',
+        id: '1',
+        name: 'Apple',
+        caloriesKcalPer100g: 52,
+      ),
+      FoodSearchResult(
+        source: 'test',
+        id: '2',
+        name: 'Banana',
+        caloriesKcalPer100g: 89,
+      ),
     ]);
     await tester.pumpWidget(
       MaterialApp(

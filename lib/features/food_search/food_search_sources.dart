@@ -38,6 +38,29 @@ class FoodSearchResult {
   final double? fatGramsPer100g;
   final double? carbohydrateGramsPer100g;
   final double? fiberGramsPer100g;
+
+  /// Whether any reported nutrient is finite and non-negative, including zero.
+  bool get hasUsableNutrition =>
+      _validNutrient(caloriesKcalPer100g) != null ||
+      _validNutrient(proteinGramsPer100g) != null ||
+      _validNutrient(fatGramsPer100g) != null ||
+      _validNutrient(carbohydrateGramsPer100g) != null ||
+      _validNutrient(fiberGramsPer100g) != null;
+
+  /// Copies this result, replacing invalid nutrient values with null.
+  FoodSearchResult sanitized() => FoodSearchResult(
+    source: source,
+    id: id,
+    name: name,
+    brand: brand,
+    servingBasis: servingBasis,
+    nutritionBasis: nutritionBasis,
+    caloriesKcalPer100g: _validNutrient(caloriesKcalPer100g),
+    proteinGramsPer100g: _validNutrient(proteinGramsPer100g),
+    fatGramsPer100g: _validNutrient(fatGramsPer100g),
+    carbohydrateGramsPer100g: _validNutrient(carbohydrateGramsPer100g),
+    fiberGramsPer100g: _validNutrient(fiberGramsPer100g),
+  );
 }
 
 /// Injectable text-search contract for food data providers.
@@ -157,9 +180,11 @@ class OpenFoodFactsFoodSearchSource implements FoodSearchSource {
     final nutrition = nutrients is Map<String, dynamic>
         ? nutrients
         : const <String, dynamic>{};
-    final energyKj = _number(nutrition['energy_100g']);
+    final energyKj =
+        _validNutrient(_number(nutrition['energy-kj_100g'])) ??
+        _validNutrient(_number(nutrition['energy_100g']));
     final energyKcal =
-        _number(nutrition['energy-kcal_100g']) ??
+        _validNutrient(_number(nutrition['energy-kcal_100g'])) ??
         (energyKj == null ? null : energyKj / 4.184);
     return FoodSearchResult(
       source: 'open_food_facts',
@@ -322,6 +347,9 @@ class UsdaFoodSearchSource implements FoodSearchSource {
     );
   }
 }
+
+double? _validNutrient(double? value) =>
+    value != null && value.isFinite && value >= 0 ? value : null;
 
 String? _text(Object? value) {
   if (value == null) return null;

@@ -52,6 +52,11 @@ void main() {
               jsonEncode({
                 'products': [
                   {
+                    'code': 'empty',
+                    'product_name': 'Empty OFF',
+                    'nutriments': {},
+                  },
+                  {
                     'code': '123',
                     'product_name': 'Oats test',
                     'nutriments': {'energy-kcal_100g': 110},
@@ -69,6 +74,7 @@ void main() {
           return http.Response(
             jsonEncode({
               'foods': [
+                {'fdcId': 43, 'description': 'Empty USDA', 'foodNutrients': []},
                 {
                   'fdcId': 42,
                   'description': 'Banana test',
@@ -132,6 +138,14 @@ void main() {
       await tester.tap(find.text('Search'));
       await tester.pumpAndSettle();
       expect(find.text('Oats test'), findsOneWidget);
+      expect(find.text('Empty OFF'), findsNothing);
+      await tester.tap(find.text('Oats test'));
+      await tester.pumpAndSettle();
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Oats test'), findsOneWidget);
+      expect(find.text('Back to results'), findsNothing);
+      expect(offSearches, 1);
       await tester.tap(find.text('Oats test'));
       await tester.pumpAndSettle();
       expect(
@@ -161,6 +175,14 @@ void main() {
       await tester.tap(find.text('Search'));
       await tester.pumpAndSettle();
       expect(find.text('Banana test'), findsOneWidget);
+      expect(find.text('Empty USDA'), findsNothing);
+      await tester.tap(find.text('Banana test'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Back'));
+      await tester.pumpAndSettle();
+      expect(find.text('Banana test'), findsOneWidget);
+      expect(find.text('Back to results'), findsNothing);
+      expect(usdaSearches, 1);
       await tester.tap(find.text('Banana test'));
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.widgetWithText(FilledButton, 'Log food'));

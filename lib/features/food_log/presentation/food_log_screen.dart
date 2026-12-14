@@ -35,6 +35,9 @@ class FoodLogScreen extends StatefulWidget {
 
 class _FoodLogScreenState extends State<FoodLogScreen> {
   final _queryController = TextEditingController();
+  final _searchScroll = ScrollController();
+  double? _resultsOffset;
+  int _scrollGeneration = 0;
   final _amountController = TextEditingController(text: '100');
   final _equivalenceController = TextEditingController();
   final _customUnitController = TextEditingController();
@@ -122,6 +125,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   }
 
   void _invalidateSearch() {
+    _discardResultsOffset();
     _searchGeneration++;
     _loading = false;
     _results = const [];
@@ -139,6 +143,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   void dispose() {
     widget.accessController?.removeListener(_credentialsChanged);
     _queryController.dispose();
+    _searchScroll.dispose();
     _amountController.dispose();
     _equivalenceController.dispose();
     _customUnitController.dispose();
@@ -152,6 +157,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
         (widget.accessController == null && widget.searchSources.isEmpty)) {
       return;
     }
+    _discardResultsOffset();
     final generation = ++_searchGeneration;
     final selectedTab = _tab;
     setState(() {
@@ -172,7 +178,12 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
                 ? access.searchOff(query)
                 : access.searchUsda(query));
       if (!mounted || generation != _searchGeneration) return;
-      setState(() => _results = results);
+      setState(
+        () => _results = results
+            .map((result) => result.sanitized())
+            .where((result) => result.hasUsableNutrition)
+            .toList(growable: false),
+      );
     } on FoodSourceAccessException catch (error) {
       if (!mounted || generation != _searchGeneration) return;
       setState(() => _searchError = error.message);
@@ -497,15 +508,70 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     }
   }
 
+  void _queueSearchScroll(double offset) {
+    final generation = ++_scrollGeneration;
+    void restore(int attempts) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted ||
+            generation != _scrollGeneration ||
+            !_searchScroll.hasClients) {
+          return;
+        }
+        final position = _searchScroll.position;
+        final max = position.maxScrollExtent;
+        _searchScroll.jumpTo(offset.clamp(position.minScrollExtent, max));
+        // SliverList estimates its maximum extent until the destination is laid
+        // out. Retry at the new viewport before treating that estimate as a clamp.
+        if (offset > max && attempts > 0) {
+          restore(attempts - 1);
+          WidgetsBinding.instance.ensureVisualUpdate();
+        }
+      });
+    }
+
+    restore(6);
+  }
+
+  void _discardResultsOffset() {
+    _resultsOffset = null;
+    _queueSearchScroll(0);
+  }
+
+  void _rememberResultsOffset() {
+    _resultsOffset = _searchScroll.hasClients ? _searchScroll.offset : 0;
+    _queueSearchScroll(0);
+  }
+
+  void _returnToResults() {
+    final offset = _resultsOffset ?? 0;
+    _resultsOffset = null;
+    setState(() {
+      if (_tab == _localTab) {
+        _localSelected = null;
+      } else {
+        _selected = null;
+      }
+    });
+    _queueSearchScroll(offset);
+  }
+
+  bool get _showingSearchDetail => _tab == _localTab
+      ? _localSelected != null
+      : _tab != _manualTab && _selected != null;
+
   @override
   Widget build(BuildContext context) => PopScope(
-    canPop: !_saving && !_categorySaving && !_saveBlocked && !_quickCalories,
+    canPop:
+        !_saving &&
+        !_categorySaving &&
+        !_saveBlocked &&
+        !_quickCalories &&
+        !_showingSearchDetail,
     onPopInvokedWithResult: (didPop, result) {
-      if (!didPop &&
-          !_saving &&
-          !_categorySaving &&
-          !_saveBlocked &&
-          _quickCalories) {
+      if (didPop || _saving || _categorySaving || _saveBlocked) return;
+      if (_showingSearchDetail) {
+        _returnToResults();
+      } else if (_quickCalories) {
         final manualTab = _manualTab;
         if (_tab == manualTab) {
           _closeQuickCalories();
@@ -659,6 +725,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   );
 
   Widget _searchView() => ListView(
+    controller: _searchScroll,
     padding: const EdgeInsets.all(16),
     children: [
       if (widget.accessController != null && _tab != _localTab) ...[
@@ -741,6 +808,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
       onTap: _saving || _categorySaving || _saveBlocked
           ? null
           : () => setState(() {
+              _rememberResultsOffset();
               _selected = result;
               _searchCategoryReady = false;
               _basisChoice = null;
@@ -752,13 +820,46 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     ),
   );
 
+  double? _validNutrient(double? value) =>
+      value != null && value.isFinite && value >= 0 ? value : null;
+
+  NutritionValues _sanitizedLocalNutrition(NutritionValues values) =>
+      NutritionValues(
+        calories: _validNutrient(values.calories),
+        fiberG: _validNutrient(values.fiberG),
+        proteinG: _validNutrient(values.proteinG),
+        fatG: _validNutrient(values.fatG),
+        carbsG: _validNutrient(values.carbsG),
+      );
+
+  bool _hasLocalNutrition(NutritionValues values) => [
+    values.calories,
+    values.fiberG,
+    values.proteinG,
+    values.fatG,
+    values.carbsG,
+  ].any((value) => _validNutrient(value) != null);
+
+  FoodLogEntry _sanitizedLocalEntry(FoodLogEntry entry) => FoodLogEntry(
+    id: entry.id,
+    date: entry.date,
+    name: entry.name,
+    nutrition: _sanitizedLocalNutrition(entry.nutrition),
+    categoryId: entry.categoryId,
+    serving: entry.serving,
+  );
+
   List<Widget> _localView() {
     if (_localSelected != null) return [_selectedLocal(_localSelected!)];
     final query = _queryController.text.trim().toLowerCase();
     final entries = widget.store
         .listFoodEntries()
         .reversed
-        .where((e) => e.name.toLowerCase().contains(query))
+        .where(
+          (e) =>
+              e.name.toLowerCase().contains(query) &&
+              _hasLocalNutrition(e.nutrition),
+        )
         .toList();
     // Sort by calendar day; preserve reverse insertion order within a day.
     final ordered = entries.asMap().entries.toList()
@@ -777,7 +878,8 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
               onTap: _saving || _categorySaving || _saveBlocked
                   ? null
                   : () => setState(() {
-                      _localSelected = entry;
+                      _rememberResultsOffset();
+                      _localSelected = _sanitizedLocalEntry(entry);
                       _searchCategoryReady = false;
                       _amountController.text = '1';
                     }),
@@ -803,7 +905,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
         TextButton.icon(
           onPressed: _saving || _categorySaving || _saveBlocked
               ? null
-              : () => setState(() => _localSelected = null),
+              : _returnToResults,
           icon: const Icon(Icons.arrow_back),
           label: const Text('Back to results'),
         ),
@@ -887,7 +989,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
         TextButton.icon(
           onPressed: _saving || _categorySaving || _saveBlocked
               ? null
-              : () => setState(() => _selected = null),
+              : _returnToResults,
           icon: const Icon(Icons.arrow_back),
           label: const Text('Back to results'),
         ),

@@ -485,7 +485,12 @@ void main() {
     await tester.pump();
     await tester.pumpWidget(screen(Source()));
     old.pending.complete(const [
-      FoodSearchResult(source: 'Old', id: 'x', name: 'Obsolete'),
+      FoodSearchResult(
+        source: 'Old',
+        id: 'x',
+        name: 'Obsolete',
+        caloriesKcalPer100g: 10,
+      ),
     ]);
     await tester.pumpAndSettle();
     expect(find.text('Obsolete'), findsNothing);
@@ -588,7 +593,7 @@ void main() {
         id: 'a',
         date: DateTime(2024),
         name: 'Local apple',
-        nutrition: const NutritionValues(),
+        nutrition: const NutritionValues(calories: 52),
       ),
     );
     final source = DelayedSource();
@@ -607,7 +612,12 @@ void main() {
     await tester.tap(find.byKey(const Key('source-local')));
     await tester.pumpAndSettle();
     source.pending.complete(const [
-      FoodSearchResult(source: 'Test', id: 'r', name: 'Remote apple'),
+      FoodSearchResult(
+        source: 'Test',
+        id: 'r',
+        name: 'Remote apple',
+        caloriesKcalPer100g: 52,
+      ),
     ]);
     await tester.pumpAndSettle();
     expect(find.text('Local apple'), findsOneWidget);
