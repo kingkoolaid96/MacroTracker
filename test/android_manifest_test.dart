@@ -2,6 +2,23 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
+  test('bootstrap build advances beyond the previously distributed build', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    final version = RegExp(
+      r'^version:\s*[^+\s]+\+(\d+)',
+      multiLine: true,
+    ).firstMatch(pubspec);
+    expect(version, isNotNull);
+    expect(int.parse(version!.group(1)!), greaterThan(1));
+  });
+
+  test('Android launcher displays the app name as Macro Tracker', () {
+    final manifest = File(
+      'android/app/src/main/AndroidManifest.xml',
+    ).readAsStringSync();
+    expect(manifest, contains('android:label="Macro Tracker"'));
+  });
+
   test(
     'main Android manifest grants network access for release food searches',
     () {

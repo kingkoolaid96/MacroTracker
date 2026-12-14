@@ -4,6 +4,7 @@ import 'package:hive_ce/hive.dart';
 import 'package:macro_tracker/app.dart';
 import 'package:macro_tracker/core/data/local_macro_store.dart';
 import 'package:macro_tracker/core/domain/daily_totals.dart';
+import 'package:macro_tracker/features/app_updates/presentation/app_update_ui.dart';
 import 'package:macro_tracker/features/food_search/food_search_sources.dart';
 import 'package:macro_tracker/features/weight/data/weight_entry_store.dart';
 
@@ -18,6 +19,28 @@ void main() {
     weightBox = _MemoryBox();
     macroStore = LocalMacroStore(macroBox);
     weightStore = WeightEntryStore(weightBox);
+  });
+
+  testWidgets('app shell exposes updates from its injected controller', (
+    tester,
+  ) async {
+    final gateway = _UpdateGateway();
+    final controller = UpdateController(gateway);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MacroTrackerApp(
+        macroStore: macroStore,
+        weightStore: weightStore,
+        searchSources: const <FoodSearchSource>[],
+        updateController: controller,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip('App updates'), findsOneWidget);
+    expect(gateway.checks, 1);
+    await tester.tap(find.byTooltip('App updates'));
+    await tester.pumpAndSettle();
+    expect(find.text('No newer release found.'), findsOneWidget);
   });
 
   testWidgets(
@@ -156,6 +179,21 @@ void main() {
     expect(find.text('450 kcal'), findsOneWidget);
     expect(find.text('25 g · goal not set'), findsOneWidget);
   });
+}
+
+class _UpdateGateway implements UpdateGateway {
+  int checks = 0;
+  @override
+  Future<UpdateCandidate?> check() async {
+    checks++;
+    return null;
+  }
+
+  @override
+  Future<UpdateInstallResult> install(UpdateCandidate candidate) async =>
+      UpdateInstallResult.installerStarted;
+  @override
+  Future<void> openInstallPermissionSettings() async {}
 }
 
 class _MemoryBox implements Box<String> {

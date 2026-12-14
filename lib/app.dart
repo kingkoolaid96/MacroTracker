@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'core/data/local_macro_store.dart';
+import 'features/app_updates/presentation/app_update_ui.dart';
 import 'features/food_log/presentation/food_diary_screen.dart';
 import 'features/food_log/presentation/food_log_screen.dart';
 import 'features/food_search/food_search_sources.dart';
@@ -17,12 +18,14 @@ class MacroTrackerApp extends StatelessWidget {
     required this.weightStore,
     required this.searchSources,
     this.foodSourcesController,
+    this.updateController,
   });
 
   final LocalMacroStore macroStore;
   final WeightEntryStore weightStore;
   final List<FoodSearchSource> searchSources;
   final FoodSourcesController? foodSourcesController;
+  final UpdateController? updateController;
 
   @override
   Widget build(BuildContext context) {
@@ -53,6 +56,7 @@ class MacroTrackerApp extends StatelessWidget {
         weightStore: weightStore,
         searchSources: searchSources,
         foodSourcesController: foodSourcesController,
+        updateController: updateController,
       ),
     );
   }
@@ -78,16 +82,19 @@ class _HomeRoute extends StatelessWidget {
     required this.weightStore,
     required this.searchSources,
     this.foodSourcesController,
+    this.updateController,
   });
 
   final LocalMacroStore macroStore;
   final WeightEntryStore weightStore;
   final List<FoodSearchSource> searchSources;
   final FoodSourcesController? foodSourcesController;
+  final UpdateController? updateController;
 
   @override
   Widget build(BuildContext context) => HomeScreen(
     store: macroStore,
+    updateController: updateController,
     onAddFood: (date) async {
       await Navigator.of(context).push<void>(
         MaterialPageRoute<void>(

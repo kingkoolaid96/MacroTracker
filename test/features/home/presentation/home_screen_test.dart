@@ -6,6 +6,7 @@ import 'package:hive_ce/hive.dart';
 import 'package:macro_tracker/core/data/local_macro_store.dart';
 import 'package:macro_tracker/core/domain/app_settings.dart';
 import 'package:macro_tracker/core/domain/daily_totals.dart';
+import 'package:macro_tracker/features/app_updates/presentation/app_update_ui.dart';
 import 'package:macro_tracker/features/home/presentation/home_screen.dart';
 
 void main() {
@@ -15,6 +16,56 @@ void main() {
   setUp(() {
     box = _MemoryBox();
     store = LocalMacroStore(box);
+  });
+
+  testWidgets(
+    'home checks for app updates when an update controller is supplied',
+    (tester) async {
+      final gateway = _UpdateGateway();
+      final controller = UpdateController(gateway);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeScreen(
+            store: store,
+            initialDate: DateTime(2026, 12, 2),
+            updateController: controller,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('App updates'), findsOneWidget);
+      expect(gateway.checks, 1);
+    },
+  );
+
+  testWidgets('update button fits the home screen at a narrow width', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = UpdateController(_UpdateGateway());
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(1.3)),
+          child: child!,
+        ),
+        home: HomeScreen(
+          store: store,
+          initialDate: DateTime(2026, 12, 2),
+          updateController: controller,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.byTooltip('App updates'), findsOneWidget);
   });
 
   testWidgets(
@@ -427,6 +478,41 @@ void main() {
     expect(find.bySemanticsIdentifier('home-fiber-meter'), findsOneWidget);
   });
 
+  testWidgets('saving a calorie goal survives the dialog exit animation', (
+    tester,
+  ) async {
+    await _openCalorieGoalDialog(tester, store);
+    await tester.enterText(find.byType(TextField), '1987');
+    expect(await _dismissGoalDialogWithKeyboard(tester, 'Save'), isEmpty);
+    expect(find.text('Calorie goal'), findsNothing);
+    expect(store.loadSettings()!.calorieGoal, 1987);
+    expect(find.text('0 / 1987 kcal'), findsOneWidget);
+  });
+
+  testWidgets('canceling a calorie goal survives the dialog exit animation', (
+    tester,
+  ) async {
+    store.saveSettings(AppSettings(calorieGoal: 2000));
+    await _openCalorieGoalDialog(tester, store);
+    await tester.enterText(find.byType(TextField), '1987');
+    expect(await _dismissGoalDialogWithKeyboard(tester, 'Cancel'), isEmpty);
+    expect(find.text('Calorie goal'), findsNothing);
+    expect(store.loadSettings()!.calorieGoal, 2000);
+    expect(find.text('0 / 2000 kcal'), findsOneWidget);
+  });
+
+  testWidgets('clearing a calorie goal dismisses the dialog without errors', (
+    tester,
+  ) async {
+    store.saveSettings(AppSettings(calorieGoal: 2000));
+    await _openCalorieGoalDialog(tester, store);
+    await tester.enterText(find.byType(TextField), '1987');
+    expect(await _dismissGoalDialogWithKeyboard(tester, 'Clear'), isEmpty);
+    expect(find.text('Calorie goal'), findsNothing);
+    expect(store.loadSettings()!.calorieGoal, isNull);
+    expect(find.text('Set calorie goal'), findsOneWidget);
+  });
+
   testWidgets(
     'edits goals, toggles nutrient visibility, and invokes explicit callbacks',
     (tester) async {
@@ -486,6 +572,66 @@ void main() {
       expect(weightOpened, isTrue);
     },
   );
+}
+
+Future<void> _openCalorieGoalDialog(
+  WidgetTester tester,
+  LocalMacroStore store,
+) async {
+  tester.view.physicalSize = const Size(360, 800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.resetPhysicalSize);
+  addTearDown(tester.view.resetDevicePixelRatio);
+  addTearDown(tester.view.resetViewInsets);
+
+  await tester.pumpWidget(
+    MaterialApp(
+      home: HomeScreen(store: store, initialDate: DateTime(2026, 12, 2)),
+    ),
+  );
+  await tester.tap(find.bySemanticsIdentifier('home-edit-calorie-goal'));
+  await tester.pumpAndSettle();
+  expect(find.text('Calorie goal'), findsOneWidget);
+  expect(tester.takeException(), isNull);
+}
+
+Future<List<Object>> _dismissGoalDialogWithKeyboard(
+  WidgetTester tester,
+  String action,
+) async {
+  // A real keyboard changes the viewport while the popped route is still
+  // animating out. A single long pump skips those intermediate rebuilds.
+  tester.view.viewInsets = FakeViewPadding(bottom: 300);
+  await tester.pumpAndSettle();
+  expect(tester.takeException(), isNull);
+  await tester.tap(find.text(action));
+
+  final errors = <Object>[];
+  for (final bottom in [300.0, 240.0, 180.0, 120.0, 60.0, 0.0]) {
+    tester.view.viewInsets = FakeViewPadding(bottom: bottom);
+    await tester.pump(const Duration(milliseconds: 16));
+    final error = tester.takeException();
+    if (error != null) errors.add(error);
+  }
+  await tester.pumpAndSettle();
+  final settledError = tester.takeException();
+  if (settledError != null) errors.add(settledError);
+  return errors;
+}
+
+class _UpdateGateway implements UpdateGateway {
+  int checks = 0;
+  @override
+  Future<UpdateCandidate?> check() async {
+    checks++;
+    return null;
+  }
+
+  @override
+  Future<UpdateInstallResult> install(UpdateCandidate candidate) async =>
+      UpdateInstallResult.installerStarted;
+  @override
+  Future<void> openInstallPermissionSettings() async {}
 }
 
 class _FailingOptimisticFoodBox extends _MemoryBox {

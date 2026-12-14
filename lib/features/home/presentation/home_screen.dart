@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:macro_tracker/core/data/local_macro_store.dart';
 import 'package:macro_tracker/core/domain/app_settings.dart';
 import 'package:macro_tracker/core/domain/daily_totals.dart';
+import 'package:macro_tracker/features/app_updates/presentation/app_update_ui.dart';
 import 'package:macro_tracker/features/home/presentation/macro_preferences_dialog.dart';
 import 'package:macro_tracker/features/home/presentation/widgets/home_dashboard.dart';
 import 'package:macro_tracker/features/food_log/presentation/food_diary_screen.dart';
@@ -14,6 +15,7 @@ class HomeScreen extends StatefulWidget {
   final Future<void> Function(DateTime)? onAddFood;
   final Future<void> Function(DateTime)? onOpenFoodDiary;
   final VoidCallback? onOpenWeightHistory;
+  final UpdateController? updateController;
 
   const HomeScreen({
     super.key,
@@ -22,6 +24,7 @@ class HomeScreen extends StatefulWidget {
     this.onAddFood,
     this.onOpenFoodDiary,
     this.onOpenWeightHistory,
+    this.updateController,
   });
 
   @override
@@ -157,44 +160,11 @@ class _HomeScreenState extends State<HomeScreen> {
     required String unit,
     required ValueChanged<double?> onSave,
   }) async {
-    final controller = TextEditingController(
-      text: current == null ? '' : _formatGoal(current),
-    );
     final value = await showDialog<double?>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(labelText: 'Daily goal ($unit)'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(context, -1),
-            child: const Text('Clear'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final text = controller.text.trim();
-              final parsed = text.isEmpty ? null : double.tryParse(text);
-              if (text.isNotEmpty &&
-                  (parsed == null || !parsed.isFinite || parsed < 0)) {
-                return;
-              }
-              Navigator.pop(context, parsed);
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
+      builder: (context) =>
+          _GoalDialog(title: title, current: current, unit: unit),
     );
-    controller.dispose();
     if (value != null && mounted) onSave(value == -1 ? null : value);
   }
 
@@ -205,6 +175,8 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('Home'),
         actions: [
+          if (widget.updateController != null)
+            AppUpdateButton(controller: widget.updateController!),
           IconButton(
             tooltip: 'Food diary',
             onPressed: widget.onOpenFoodDiary == null
@@ -306,6 +278,66 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+}
+
+class _GoalDialog extends StatefulWidget {
+  const _GoalDialog({
+    required this.title,
+    required this.current,
+    required this.unit,
+  });
+
+  final String title;
+  final double? current;
+  final String unit;
+
+  @override
+  State<_GoalDialog> createState() => _GoalDialogState();
+}
+
+class _GoalDialogState extends State<_GoalDialog> {
+  late final TextEditingController controller = TextEditingController(
+    text: widget.current == null ? "" : _formatGoal(widget.current!),
+  );
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: Text(widget.title),
+    content: TextField(
+      controller: controller,
+      autofocus: true,
+      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+      decoration: InputDecoration(labelText: "Daily goal (${widget.unit})"),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text("Cancel"),
+      ),
+      TextButton(
+        onPressed: () => Navigator.pop<double>(context, -1.0),
+        child: const Text("Clear"),
+      ),
+      FilledButton(
+        onPressed: () {
+          final text = controller.text.trim();
+          final parsed = text.isEmpty ? null : double.tryParse(text);
+          if (text.isNotEmpty &&
+              (parsed == null || !parsed.isFinite || parsed < 0)) {
+            return;
+          }
+          Navigator.pop(context, parsed);
+        },
+        child: const Text("Save"),
+      ),
+    ],
+  );
 }
 
 class _AddCaloriesDialog extends StatefulWidget {
