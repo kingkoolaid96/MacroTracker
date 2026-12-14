@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:macro_tracker/core/format/numeric_policy.dart';
 import 'package:macro_tracker/core/theme/app_theme.dart';
 import 'package:macro_tracker/core/data/local_macro_store.dart';
 import 'package:macro_tracker/core/domain/app_settings.dart';
@@ -49,12 +51,25 @@ class _HomeScreenState extends State<HomeScreen> {
     _settings = widget.store.loadSettings() ?? AppSettings();
     _foods = widget.store.listFoodEntries();
     _adjustments = widget.store.listCalorieAdjustments();
+    widget.store.categoryReorderStatus.addListener(_reorderChanged);
+  }
+
+  void _reorderChanged() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    widget.store.categoryReorderStatus.removeListener(_reorderChanged);
+    super.dispose();
   }
 
   @override
   void didUpdateWidget(covariant HomeScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.store != widget.store) {
+      oldWidget.store.categoryReorderStatus.removeListener(_reorderChanged);
+      widget.store.categoryReorderStatus.addListener(_reorderChanged);
       _settings = widget.store.loadSettings() ?? AppSettings();
       _foods = widget.store.listFoodEntries();
       _adjustments = widget.store.listCalorieAdjustments();
@@ -90,6 +105,10 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openFood(DateTime date) async {
+    if (widget.store.categoryReorderStatus.value !=
+        CategoryReorderStatus.idle) {
+      return;
+    }
     await widget.onAddFood?.call(date);
     if (!mounted || _foodDeletePending) return;
     setState(() {
@@ -278,7 +297,10 @@ class _HomeScreenState extends State<HomeScreen> {
                           ),
                           TextButton.icon(
                             key: const Key('home-food-log-add'),
-                            onPressed: widget.onAddFood == null
+                            onPressed:
+                                widget.onAddFood == null ||
+                                    widget.store.categoryReorderStatus.value !=
+                                        CategoryReorderStatus.idle
                                 ? null
                                 : () => _openFood(_selectedDate),
                             icon: const Icon(Icons.add),
@@ -332,8 +354,11 @@ class _GoalDialog extends StatefulWidget {
 
 class _GoalDialogState extends State<_GoalDialog> {
   late final TextEditingController controller = TextEditingController(
-    text: widget.current == null ? "" : _formatGoal(widget.current!),
+    text: widget.current == null ? "" : editableWhole(widget.current!),
   );
+
+  bool _edited = false;
+  String? _error;
 
   @override
   void dispose() {
@@ -347,8 +372,22 @@ class _GoalDialogState extends State<_GoalDialog> {
     content: TextField(
       controller: controller,
       autofocus: true,
-      keyboardType: const TextInputType.numberWithOptions(decimal: true),
-      decoration: InputDecoration(labelText: "Daily goal (${widget.unit})"),
+      keyboardType: TextInputType.number,
+      inputFormatters: [
+        TextInputFormatter.withFunction((oldValue, newValue) {
+          if (newValue.text.isEmpty || isWholeInput(newValue.text)) {
+            if (_error != null) setState(() => _error = null);
+            return newValue;
+          }
+          setState(() => _error = 'Enter whole nonnegative digits only.');
+          return oldValue;
+        }),
+      ],
+      onChanged: (_) => _edited = true,
+      decoration: InputDecoration(
+        labelText: "Daily goal (${widget.unit})",
+        errorText: _error,
+      ),
     ),
     actions: [
       TextButton(
@@ -361,10 +400,15 @@ class _GoalDialogState extends State<_GoalDialog> {
       ),
       FilledButton(
         onPressed: () {
-          final text = controller.text.trim();
-          final parsed = text.isEmpty ? null : double.tryParse(text);
-          if (text.isNotEmpty &&
-              (parsed == null || !parsed.isFinite || parsed < 0)) {
+          if (_error != null) return;
+          if (!_edited && widget.current != null) {
+            Navigator.pop(context, widget.current);
+            return;
+          }
+          final text = controller.text;
+          final parsed = isWholeInput(text) ? double.tryParse(text) : null;
+          if (text.isNotEmpty && (parsed == null || !parsed.isFinite)) {
+            setState(() => _error = 'Enter whole nonnegative digits only.');
             return;
           }
           Navigator.pop(context, parsed);
@@ -374,9 +418,6 @@ class _GoalDialogState extends State<_GoalDialog> {
     ],
   );
 }
-
-String _formatGoal(double value) =>
-    value == value.roundToDouble() ? value.toStringAsFixed(0) : '$value';
 
 String _nutrientLabel(Nutrient nutrient) => switch (nutrient) {
   Nutrient.fiber => 'Fiber',

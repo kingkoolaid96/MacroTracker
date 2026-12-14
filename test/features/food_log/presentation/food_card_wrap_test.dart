@@ -168,7 +168,7 @@ void main() {
           matching: find.byType(Card),
         )
         .first;
-    for (final value in ['123456789012345', '1.2345e-8']) {
+    for (final value in ['123456789012345', '<1']) {
       final text = find.descendant(
         of: card,
         matching: find.textContaining(value),
@@ -258,7 +258,7 @@ void main() {
         )
         .first;
     expect(
-      find.descendant(of: card, matching: find.text('Fiber 3.5 g')),
+      find.descendant(of: card, matching: find.text('Fiber 3 g')),
       findsOneWidget,
     );
     expect(

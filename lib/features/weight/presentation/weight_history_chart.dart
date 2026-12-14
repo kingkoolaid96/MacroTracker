@@ -4,6 +4,7 @@ import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/solar_tokens.dart';
+import '../../../core/format/numeric_policy.dart';
 
 /// A measured value recorded on a date.
 class WeightHistoryPoint {
@@ -72,7 +73,17 @@ class WeightHistoryChart extends StatelessWidget {
           else
             SizedBox(
               height: 180,
-              child: LineChart(_chartData(orderedPoints, palette)),
+              child: Semantics(
+                label: orderedPoints
+                    .map(
+                      (point) =>
+                          '${point.date.year}-${point.date.month.toString().padLeft(2, '0')}-${point.date.day.toString().padLeft(2, '0')}: ${formatTwoDecimals(point.value)} $unit',
+                    )
+                    .join('; '),
+                child: ExcludeSemantics(
+                  child: LineChart(_chartData(orderedPoints, palette)),
+                ),
+              ),
             ),
         ],
       ),
@@ -105,7 +116,7 @@ class WeightHistoryChart extends StatelessWidget {
           getTooltipItems: (spots) => spots
               .map(
                 (spot) => LineTooltipItem(
-                  spot.y.toString(),
+                  formatTwoDecimals(spot.y),
                   TextStyle(
                     color: palette.text,
                     fontWeight: FontWeight.bold,

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/solar_tokens.dart';
+import '../../../core/format/numeric_policy.dart';
 
 import '../data/weight_entry_store.dart';
 import '../domain/weight_entry.dart';
@@ -180,7 +181,9 @@ class _WeightHistoryScreenState extends State<WeightHistoryScreen> {
               side: BorderSide(color: SolarPalette.of(context).border),
             ),
             child: ListTile(
-              title: Text('${entry.value} ${entry.unit.abbreviation}'),
+              title: Text(
+                '${formatTwoDecimals(entry.value)} ${entry.unit.abbreviation}',
+              ),
               subtitle: Text(_dateLabel(entry.date)),
               leading: Icon(
                 Icons.monitor_weight_outlined,

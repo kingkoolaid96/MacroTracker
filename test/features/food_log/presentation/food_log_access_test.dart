@@ -347,11 +347,11 @@ void main() {
       expect(find.text('Nutrition for 50 g'), findsOneWidget);
       expect(find.text('Provider serving: 40 g'), findsOneWidget);
       expect(find.text('Calories'), findsOneWidget);
-      expect(find.text('61.7 kcal'), findsOneWidget);
+      expect(find.text('61 kcal'), findsOneWidget);
       expect(find.text('Protein'), findsOneWidget);
-      expect(find.text('0.0 g'), findsOneWidget);
+      expect(find.text('0 g'), findsOneWidget);
       expect(find.text('Unknown'), findsNWidgets(2));
-      expect(find.text('5.0 g'), findsOneWidget);
+      expect(find.text('5 g'), findsOneWidget);
       await tester.ensureVisible(find.widgetWithText(FilledButton, 'Log food'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Log food'));
@@ -445,7 +445,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('food-amount')), '0');
     await tester.pump();
-    expect(find.text('Enter an amount greater than zero.'), findsOneWidget);
+    expect(
+      find.text('Enter a whole-number amount greater than zero.'),
+      findsOneWidget,
+    );
     expect(
       tester
           .widget<FilledButton>(find.widgetWithText(FilledButton, 'Log food'))
@@ -454,7 +457,7 @@ void main() {
     );
     await tester.enterText(find.byKey(const Key('food-amount')), '50');
     await tester.pump();
-    expect(find.text('50.0 kcal'), findsOneWidget);
+    expect(find.text('50 kcal'), findsOneWidget);
     expect(
       tester
           .widget<FilledButton>(find.widgetWithText(FilledButton, 'Log food'))

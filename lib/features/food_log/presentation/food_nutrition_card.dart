@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/domain/daily_totals.dart';
+import '../../../core/format/numeric_policy.dart';
 import '../../../core/theme/solar_tokens.dart';
 
 /// Displays already-scaled nutrition without changing the values being saved.
@@ -20,10 +21,6 @@ class FoodNutritionCard extends StatelessWidget {
   final bool previousPortion;
   final NutritionValues nutrition;
 
-  String _format(double value) => value != 0 && value.abs() < 0.05
-      ? value.toStringAsPrecision(2)
-      : value.toStringAsFixed(1);
-
   @override
   Widget build(BuildContext context) {
     final palette = SolarPalette.of(context);
@@ -35,10 +32,9 @@ class FoodNutritionCard extends StatelessWidget {
       ('Fat', nutrition.fatG, 'g', palette.fat),
       ('Fiber', nutrition.fiberG, 'g', palette.fiber),
     ];
-    final amountText = (amount ?? grams!).toString();
-    final displayAmount = amountText.endsWith('.0')
-        ? amountText.substring(0, amountText.length - 2)
-        : amountText;
+    final displayAmount = unit == 'g' && !previousPortion
+        ? formatWhole(amount ?? grams!)
+        : formatTwoDecimals(amount ?? grams!);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -81,7 +77,7 @@ class FoodNutritionCard extends StatelessWidget {
                   final value = Text(
                     entry.$2 == null
                         ? 'Unknown'
-                        : '${_format(entry.$2!)} ${entry.$3}',
+                        : '${formatWhole(entry.$2!)} ${entry.$3}',
                     textAlign: stacked ? TextAlign.start : TextAlign.end,
                     style: Theme.of(context).textTheme.titleSmall,
                   );

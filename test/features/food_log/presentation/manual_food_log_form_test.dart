@@ -96,18 +96,18 @@ void main() {
     FoodLogEntry? submitted;
     await pumpForm(tester, onSubmit: (entry) => submitted = entry);
     await tester.enterText(find.byKey(const Key('food-name-field')), 'Yogurt');
-    await tester.enterText(find.byKey(const Key('calories-field')), '90.5');
+    await tester.enterText(find.byKey(const Key('calories-field')), '90');
     await tester.enterText(find.byKey(const Key('fiber-field')), '0');
     await tester.enterText(find.byKey(const Key('protein-field')), '12');
-    await tester.enterText(find.byKey(const Key('fat-field')), '2.5');
+    await tester.enterText(find.byKey(const Key('fat-field')), '2');
     await tester.enterText(find.byKey(const Key('carbohydrates-field')), '6');
     await tester.tap(find.text('Add food'));
     await tester.pump();
 
-    expect(submitted!.nutrition.calories, 90.5);
+    expect(submitted!.nutrition.calories, 90);
     expect(submitted!.nutrition.fiberG, 0);
     expect(submitted!.nutrition.proteinG, 12);
-    expect(submitted!.nutrition.fatG, 2.5);
+    expect(submitted!.nutrition.fatG, 2);
     expect(submitted!.nutrition.carbsG, 6);
   });
 
@@ -150,14 +150,14 @@ void main() {
             .widget<TextFormField>(find.byKey(const Key('calories-field')))
             .controller!
             .text,
-        '120.0',
+        '120',
       );
       expect(
         tester
             .widget<TextFormField>(find.byKey(const Key('fiber-field')))
             .controller!
             .text,
-        '0.0',
+        '0',
       );
       expect(
         tester

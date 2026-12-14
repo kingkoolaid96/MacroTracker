@@ -1,6 +1,7 @@
 import 'dart:ui' show SemanticsRole;
 
 import 'package:flutter/material.dart';
+import 'package:macro_tracker/core/format/numeric_policy.dart';
 import 'package:macro_tracker/core/theme/solar_tokens.dart';
 import 'package:macro_tracker/core/domain/app_settings.dart';
 import 'package:macro_tracker/core/domain/daily_totals.dart';
@@ -74,6 +75,7 @@ class HomeDashboard extends StatelessWidget {
                   CalorieGoalRing(
                     consumedKcal: totals.calories,
                     goalKcal: calorieGoal,
+                    hasIncompleteCalories: totals.missingFoodCaloriesCount > 0,
                   ),
                   Wrap(
                     alignment: WrapAlignment.center,
@@ -263,7 +265,7 @@ class _NutrientMeter extends StatelessWidget {
                       : hasUnknownFoods && !hasGoal
                       ? '${_label(nutrient)}: $amountLabel; goal not set'
                       : '${_label(nutrient)}: $amountLabel',
-                  value: hasGoal ? '${(progress * 100).round()}' : null,
+                  value: hasGoal ? '${(progress * 100).truncate()}' : null,
                   role: hasGoal ? SemanticsRole.progressBar : null,
                   minValue: hasGoal ? '0' : null,
                   maxValue: hasGoal ? '100' : null,
@@ -310,9 +312,7 @@ extension on Widget {
       Semantics(identifier: identifier, button: true, child: this);
 }
 
-String _format(double value) => value == value.roundToDouble()
-    ? value.toStringAsFixed(0)
-    : value.toStringAsFixed(1);
+String _format(double value) => formatWhole(value);
 
 String _shortLabel(Nutrient nutrient) => switch (nutrient) {
   Nutrient.fiber => 'Fiber',

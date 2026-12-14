@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../../core/data/local_macro_store.dart';
 import '../../../core/domain/daily_totals.dart';
+import '../../../core/format/numeric_policy.dart';
 import 'food_category_selector.dart';
 import 'manual_food_log_form.dart';
 
@@ -174,6 +178,274 @@ class _RenameCategoryDialogState extends State<_RenameCategoryDialog> {
 }
 
 class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
+  bool _verifyingReorder = false;
+  List<String>? _dragIds;
+  DateTime? _dragDay;
+  String? _dragCategory;
+  Offset? _dragPointer;
+  Timer? _dragScrollTimer;
+  ScrollableState? _dragScrollable;
+  final _groupKeys = <String, GlobalKey>{};
+
+  Rect? _dragViewport() {
+    if (!mounted) return null;
+    final render = context.findRenderObject();
+    if (render == null) return null;
+    final Object? viewport = RenderAbstractViewport.maybeOf(render);
+    if (viewport is! RenderBox || !viewport.attached || !viewport.hasSize) {
+      return null;
+    }
+    return viewport.localToGlobal(Offset.zero) & viewport.size;
+  }
+
+  void _startCategoryDrag(String id) {
+    _dragIds = _categories.map((c) => c.id).toList();
+    _dragDay = _selectedDate;
+    _dragCategory = id;
+    _dragPointer = null;
+    _dragScrollable = Scrollable.maybeOf(context);
+    _dragScrollTimer?.cancel();
+    _dragScrollTimer = Timer.periodic(const Duration(milliseconds: 16), (_) {
+      if (!mounted ||
+          !_routeReady ||
+          _dragDay != _selectedDate ||
+          _dragCategory == null) {
+        _cancelCategoryDrag();
+        return;
+      }
+      final pointer = _dragPointer;
+      final viewport = _dragViewport();
+      final scroll = _dragScrollable;
+      if (pointer == null ||
+          viewport == null ||
+          scroll == null ||
+          !scroll.position.hasPixels) {
+        return;
+      }
+      const edge = 72.0;
+      if (pointer.dx < viewport.left ||
+          pointer.dx > viewport.right ||
+          pointer.dy < viewport.top ||
+          pointer.dy > viewport.bottom) {
+        return;
+      }
+      final double direction;
+      if (pointer.dy < viewport.top + edge) {
+        direction = -((viewport.top + edge - pointer.dy) / edge).clamp(
+          0.0,
+          1.0,
+        );
+      } else if (pointer.dy > viewport.bottom - edge) {
+        direction = ((pointer.dy - viewport.bottom + edge) / edge).clamp(
+          0.0,
+          1.0,
+        );
+      } else {
+        return;
+      }
+      final position = scroll.position;
+      final next = (position.pixels + direction * 18).clamp(
+        position.minScrollExtent,
+        position.maxScrollExtent,
+      );
+      if (next != position.pixels) position.jumpTo(next);
+    });
+  }
+
+  void _cancelCategoryDrag() {
+    _dragScrollTimer?.cancel();
+    _dragScrollTimer = null;
+    _dragScrollable = null;
+    _dragIds = null;
+    _dragDay = null;
+    _dragCategory = null;
+    _dragPointer = null;
+  }
+
+  void _dropCategoryDrag() {
+    final expected = _dragIds;
+    final day = _dragDay;
+    final category = _dragCategory;
+    final pointer = _dragPointer;
+    if (expected == null ||
+        day == null ||
+        category == null ||
+        pointer == null ||
+        day != _selectedDate) {
+      _cancelCategoryDrag();
+      return;
+    }
+    final ordered = List<String>.of(expected)..remove(category);
+    var insertion = ordered.length;
+    for (var i = 0; i < ordered.length; i++) {
+      final box = _groupKeys[ordered[i]]?.currentContext?.findRenderObject();
+      if (box is! RenderBox || !box.attached || !box.hasSize) {
+        _cancelCategoryDrag();
+        return;
+      }
+      final center = box.localToGlobal(Offset.zero).dy + box.size.height / 2;
+      if (pointer.dy < center) {
+        insertion = i;
+        break;
+      }
+    }
+    ordered.insert(insertion, category);
+    _cancelCategoryDrag();
+    _reorder(expected, ordered, day);
+  }
+
+  bool get _reorderBlocked =>
+      widget.store.categoryReorderStatus.value != CategoryReorderStatus.idle;
+
+  static bool _sameOrder(List<String> a, List<String> b) =>
+      a.length == b.length &&
+      List.generate(a.length, (i) => a[i] == b[i]).every((v) => v);
+
+  static void _publishReorder(
+    LocalMacroStore store, {
+    String? notice,
+    bool uncertain = false,
+  }) {
+    if (!uncertain) FoodCategoryChanges.notify(store, fromSelector: false);
+    for (final diary in List<_FoodDiaryScreenState>.of(
+      _diaries[store.notificationIdentity] ?? const {},
+    )) {
+      if (!diary.mounted) continue;
+      diary.setState(() {
+        if (!uncertain) diary._refreshCategories();
+        if (notice != null) diary._pendingDeleteNotice = notice;
+      });
+      if (!uncertain) {
+        try {
+          diary.widget.onChanged?.call();
+        } catch (error, stack) {
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: error,
+              stack: stack,
+              library: 'food diary',
+            ),
+          );
+        }
+      }
+      diary._showDeleteErrorWhenReady();
+    }
+  }
+
+  void _reorderStatusChanged() {
+    if (!mounted) return;
+    final status = widget.store.categoryReorderStatus.value;
+    if (status == CategoryReorderStatus.idle &&
+        _categoryError == 'Could not load categories. Please try again.') {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && !_reorderBlocked && !_categoryLoading) {
+          _initializeCategories();
+        }
+      });
+    }
+    setState(() {
+      if (status == CategoryReorderStatus.idle && !_categoryLoading) {
+        _refreshCategories();
+      }
+      const uncertainty =
+          'Could not verify category order. Retry verification before making changes.';
+      if (status == CategoryReorderStatus.uncertain) {
+        _pendingDeleteNotice = uncertainty;
+      } else if (status == CategoryReorderStatus.idle) {
+        if (_pendingDeleteNotice == uncertainty) _pendingDeleteNotice = null;
+        if (_deleteNotice == uncertainty) _deleteNotice = null;
+      }
+    });
+    if (status == CategoryReorderStatus.uncertain) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted &&
+            widget.store.categoryReorderStatus.value ==
+                CategoryReorderStatus.uncertain) {
+          _showDeleteErrorWhenReady();
+        }
+      });
+    }
+  }
+
+  Future<void> _retryReorderVerification() async {
+    if (_verifyingReorder ||
+        widget.store.categoryReorderStatus.value !=
+            CategoryReorderStatus.uncertain) {
+      return;
+    }
+    final store = widget.store;
+    setState(() => _verifyingReorder = true);
+    try {
+      await store.verifyFoodCategoryReorder();
+      if (store.categoryReorderStatus.value == CategoryReorderStatus.idle) {
+        _publishReorder(
+          store,
+          notice: 'Category order verified. Review the current order.',
+        );
+      }
+    } catch (_) {
+      _publishReorder(
+        store,
+        notice:
+            'Could not verify category order. Retry verification before making changes.',
+        uncertain: true,
+      );
+    } finally {
+      if (mounted &&
+          identical(
+            store.notificationIdentity,
+            widget.store.notificationIdentity,
+          )) {
+        setState(() => _verifyingReorder = false);
+      }
+    }
+  }
+
+  Future<void> _reorder(
+    List<String> expected,
+    List<String> ordered,
+    DateTime day,
+  ) async {
+    if (_reorderBlocked ||
+        _categoryLoading ||
+        _categoryError != null ||
+        _deleting ||
+        _foodDeleteUncertain ||
+        _sameOrder(expected, ordered)) {
+      return;
+    }
+    final store = widget.store;
+    var failed = false;
+    try {
+      await store.reorderFoodCategories(day, expected, ordered);
+    } catch (_) {
+      failed = true;
+    }
+    final status = store.categoryReorderStatus.value;
+    if (status == CategoryReorderStatus.uncertain) {
+      _publishReorder(
+        store,
+        notice:
+            'Could not verify category order. Retry verification before making changes.',
+        uncertain: true,
+      );
+    } else if (status == CategoryReorderStatus.idle) {
+      _publishReorder(
+        store,
+        notice: failed
+            ? 'Category reorder encountered an error. Review the current order.'
+            : null,
+      );
+    }
+  }
+
+  void _moveCategory(int from, int to) {
+    final ids = _categories.map((c) => c.id).toList();
+    final ordered = List<String>.of(ids);
+    ordered.insert(to, ordered.removeAt(from));
+    _reorder(ids, ordered, _selectedDate);
+  }
+
   static final _diaries = Expando<Set<_FoodDiaryScreenState>>();
   late DateTime _selectedDate = _calendarDate(widget.selectedDate);
   bool _deleting = false;
@@ -281,7 +553,13 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
   }
 
   void _categoryChanged(bool fromSelector) {
-    if (!fromSelector || !mounted || _categoryLoading || _deleting) return;
+    if (!fromSelector ||
+        !mounted ||
+        _categoryLoading ||
+        _deleting ||
+        _reorderBlocked) {
+      return;
+    }
     setState(_refreshCategories);
     widget.onChanged?.call();
   }
@@ -291,6 +569,11 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
       this,
     );
     FoodCategoryChanges.add(store, _categoryChanged);
+    store.categoryReorderStatus.addListener(_reorderStatusChanged);
+    if (store.categoryReorderStatus.value == CategoryReorderStatus.uncertain) {
+      _pendingDeleteNotice =
+          'Could not verify category order. Retry verification before making changes.';
+    }
   }
 
   @override
@@ -302,9 +585,11 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
 
   @override
   void dispose() {
+    _cancelCategoryDrag();
     _coverAnimation?.removeStatusListener(_coverStatusChanged);
     _diaries[widget.store.notificationIdentity]?.remove(this);
     FoodCategoryChanges.remove(widget.store, _categoryChanged);
+    widget.store.categoryReorderStatus.removeListener(_reorderStatusChanged);
     super.dispose();
   }
 
@@ -318,10 +603,14 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
     if (changedStore) {
       _diaries[oldWidget.store.notificationIdentity]?.remove(this);
       FoodCategoryChanges.remove(oldWidget.store, _categoryChanged);
+      oldWidget.store.categoryReorderStatus.removeListener(
+        _reorderStatusChanged,
+      );
       if (!identical(
         oldWidget.store.notificationIdentity,
         widget.store.notificationIdentity,
       )) {
+        _verifyingReorder = false;
         _lastFoodSnapshot = [];
         _deleting = false;
         _foodDeleteUncertain = false;
@@ -338,8 +627,9 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
         _calendarDate(widget.selectedDate);
     if (changedDay) _selectedDate = _calendarDate(widget.selectedDate);
     if (changedStore || changedDay) {
+      _cancelCategoryDrag();
       _initializeCategories();
-    } else if (!_categoryLoading && !_deleting) {
+    } else if (!_categoryLoading && !_deleting && !_reorderBlocked) {
       _refreshCategories();
     }
   }
@@ -380,17 +670,38 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
     final entries = _entries;
     final categories = _categories;
     final ids = categories.map((category) => category.id).toSet();
+    if (_dragCategory == null) {
+      _groupKeys.removeWhere((id, _) => !ids.contains(id));
+    }
     final unassigned = entries.where(
       (entry) => !ids.contains(entry.categoryId),
     );
     return [
-      for (final category in categories)
-        _categoryGroup(
-          context,
-          category.id,
-          category.name,
-          entries.where((entry) => entry.categoryId == category.id),
-          category: category,
+      if (categories.isNotEmpty)
+        DragTarget<String>(
+          onWillAcceptWithDetails: (details) =>
+              categories.any((category) => category.id == details.data),
+          onAcceptWithDetails: (_) => _dropCategoryDrag(),
+          builder: (context, candidates, rejected) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (var i = 0; i < categories.length; i++)
+                KeyedSubtree(
+                  key: _groupKeys.putIfAbsent(categories[i].id, GlobalKey.new),
+                  child: _categoryGroup(
+                    context,
+                    categories[i].id,
+                    categories[i].name,
+                    entries.where(
+                      (entry) => entry.categoryId == categories[i].id,
+                    ),
+                    category: categories[i],
+                    index: i,
+                    count: categories.length,
+                  ),
+                ),
+            ],
+          ),
         ),
       if (unassigned.isNotEmpty)
         _categoryGroup(context, 'uncategorized', 'Uncategorized', unassigned),
@@ -403,44 +714,187 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
     String name,
     Iterable<FoodLogEntry> entries, {
     FoodCategory? category,
+    int? index,
+    int? count,
   }) => Column(
     key: Key('food-category-group-$id'),
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(name, style: Theme.of(context).textTheme.titleMedium),
-            ),
-            if (category != null)
-              IconButton(
-                key: Key('rename-category-$id'),
-                tooltip: 'Rename category $name',
-                onPressed:
-                    _deleting ||
-                        _foodDeleteUncertain ||
-                        _categoryLoading ||
-                        _categoryError != null
-                    ? null
-                    : () => _renameCategory(category),
-                icon: const Icon(Icons.edit_outlined),
-              ),
-            if (category != null)
-              IconButton(
-                key: Key('delete-category-$id'),
-                tooltip: 'Delete category $name',
-                onPressed:
-                    _deleting ||
-                        _foodDeleteUncertain ||
-                        _categoryError != null ||
-                        _categoryLoading
-                    ? null
-                    : () => _deleteCategory(category),
-                icon: const Icon(Icons.delete_outline),
-              ),
-          ],
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final compact = constraints.maxWidth < 400;
+            final largeText = MediaQuery.textScalerOf(context).scale(16) > 19.2;
+            final blocked =
+                _reorderBlocked ||
+                _deleting ||
+                _foodDeleteUncertain ||
+                _categoryLoading ||
+                _categoryError != null;
+            final day = _selectedDate;
+            final expectedIds = _categories.map((c) => c.id).toList();
+            final label = Text(
+              name,
+              style: Theme.of(context).textTheme.titleMedium,
+            );
+            final actions = <Widget>[
+              if (category != null) ...[
+                LongPressDraggable<String>(
+                  data: id,
+                  maxSimultaneousDrags:
+                      _reorderBlocked ||
+                          _deleting ||
+                          _foodDeleteUncertain ||
+                          _categoryLoading ||
+                          _categoryError != null
+                      ? 0
+                      : 1,
+                  onDragStarted: () => _startCategoryDrag(id),
+                  onDragUpdate: (details) =>
+                      _dragPointer = details.globalPosition,
+                  onDragEnd: (_) => _cancelCategoryDrag(),
+                  feedback: Material(
+                    elevation: 4,
+                    borderRadius: BorderRadius.circular(8),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 200),
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Text(name),
+                      ),
+                    ),
+                  ),
+                  child: Tooltip(
+                    message: 'Drag to reorder $name',
+                    triggerMode: TooltipTriggerMode.manual,
+                    child: const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: Icon(Icons.drag_handle),
+                    ),
+                  ),
+                ),
+                if (compact)
+                  PopupMenuButton<int>(
+                    tooltip: 'Move category $name',
+                    style: IconButton.styleFrom(
+                      minimumSize: const Size(48, 48),
+                      tapTargetSize: MaterialTapTargetSize.padded,
+                    ),
+                    enabled: !blocked,
+                    icon: const Icon(Icons.more_vert),
+                    onSelected: (direction) {
+                      if (_selectedDate != day ||
+                          blocked ||
+                          _reorderBlocked ||
+                          !_sameOrder(
+                            expectedIds,
+                            _categories.map((c) => c.id).toList(),
+                          )) {
+                        return;
+                      }
+                      final current = _categories.indexWhere((c) => c.id == id);
+                      final target = current + direction;
+                      if (current >= 0 &&
+                          target >= 0 &&
+                          target < _categories.length) {
+                        _moveCategory(current, target);
+                      }
+                    },
+                    itemBuilder: (context) => [
+                      PopupMenuItem(
+                        value: -1,
+                        enabled: index != 0,
+                        child: Text('Move $name up'),
+                      ),
+                      PopupMenuItem(
+                        value: 1,
+                        enabled: index != count! - 1,
+                        child: Text('Move $name down'),
+                      ),
+                    ],
+                  )
+                else ...[
+                  IconButton(
+                    tooltip: 'Move $name up',
+                    onPressed:
+                        index == 0 ||
+                            _reorderBlocked ||
+                            _deleting ||
+                            _foodDeleteUncertain ||
+                            _categoryLoading ||
+                            _categoryError != null
+                        ? null
+                        : () => _moveCategory(index!, index - 1),
+                    icon: const Icon(Icons.arrow_upward),
+                  ),
+                  IconButton(
+                    tooltip: 'Move $name down',
+                    onPressed:
+                        index == count! - 1 ||
+                            _reorderBlocked ||
+                            _deleting ||
+                            _foodDeleteUncertain ||
+                            _categoryLoading ||
+                            _categoryError != null
+                        ? null
+                        : () => _moveCategory(index!, index + 1),
+                    icon: const Icon(Icons.arrow_downward),
+                  ),
+                ],
+                IconButton(
+                  key: Key('rename-category-$id'),
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                  ),
+                  tooltip: 'Rename category $name',
+                  onPressed:
+                      _reorderBlocked ||
+                          _deleting ||
+                          _foodDeleteUncertain ||
+                          _categoryLoading ||
+                          _categoryError != null
+                      ? null
+                      : () => _renameCategory(category),
+                  icon: const Icon(Icons.edit_outlined),
+                ),
+                IconButton(
+                  key: Key('delete-category-$id'),
+                  style: IconButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    tapTargetSize: MaterialTapTargetSize.padded,
+                  ),
+                  tooltip: 'Delete category $name',
+                  onPressed:
+                      _reorderBlocked ||
+                          _deleting ||
+                          _foodDeleteUncertain ||
+                          _categoryLoading ||
+                          _categoryError != null
+                      ? null
+                      : () => _deleteCategory(category),
+                  icon: const Icon(Icons.delete_outline),
+                ),
+              ],
+            ];
+            if (category == null) return label;
+            if (compact && largeText) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  label,
+                  Row(mainAxisSize: MainAxisSize.min, children: actions),
+                ],
+              );
+            }
+            return Row(
+              children: [
+                Expanded(child: label),
+                ...actions,
+              ],
+            );
+          },
         ),
       ),
       for (final entry in entries) _entryTile(entry),
@@ -923,6 +1377,24 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
         )) {
       return;
     }
+    final reorderStatus = store.categoryReorderStatus.value;
+    if (reorderStatus != CategoryReorderStatus.idle) {
+      setState(() {
+        _pendingDeleteNotice = reorderStatus == CategoryReorderStatus.pending
+            ? 'Food was not deleted. Wait for the category order to finish, then try again.'
+            : 'Food was not deleted. Retry verification of the category order before trying again.';
+      });
+      _showDeleteErrorWhenReady();
+      return;
+    }
+    if (_calendarDate(entry.date) != _selectedDate) {
+      setState(() {
+        _pendingDeleteNotice =
+            'Food was not deleted because the selected day changed. Return to that day and try again.';
+      });
+      _showDeleteErrorWhenReady();
+      return;
+    }
     setState(() {
       _deleting = true;
       _pendingDeletedEntry = entry;
@@ -1039,12 +1511,20 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   Text(_deleteNotice!),
+                  if (widget.store.categoryReorderStatus.value ==
+                      CategoryReorderStatus.uncertain)
+                    TextButton(
+                      onPressed: _verifyingReorder
+                          ? null
+                          : _retryReorderVerification,
+                      child: const Text('Retry verification'),
+                    ),
                   if (_foodDeleteUncertain)
                     TextButton(
                       onPressed: _retryFoodDeleteVerification,
                       child: const Text('Retry verification'),
                     ),
-                  if (!_foodDeleteUncertain)
+                  if (!_foodDeleteUncertain && !_reorderBlocked)
                     TextButton(
                       onPressed: () => setState(() => _deleteNotice = null),
                       child: const Text('Dismiss'),
@@ -1065,7 +1545,7 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
                 children: [
                   Text(_categoryError!),
                   TextButton(
-                    onPressed: _initializeCategories,
+                    onPressed: _reorderBlocked ? null : _initializeCategories,
                     child: const Text('Retry categories'),
                   ),
                 ],
@@ -1111,7 +1591,10 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
               IconButton(
                 key: Key('edit-food-${entry.id}'),
                 tooltip: 'Edit ${entry.name}',
-                onPressed: _categoryError != null || _foodDeleteUncertain
+                onPressed:
+                    _reorderBlocked ||
+                        _categoryError != null ||
+                        _foodDeleteUncertain
                     ? null
                     : () => _openForm(entry: entry),
                 icon: const Icon(Icons.edit_outlined),
@@ -1119,7 +1602,10 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
               IconButton(
                 key: Key('delete-food-${entry.id}'),
                 tooltip: 'Delete ${entry.name}',
-                onPressed: _categoryError != null || _foodDeleteUncertain
+                onPressed:
+                    _reorderBlocked ||
+                        _categoryError != null ||
+                        _foodDeleteUncertain
                     ? null
                     : () => _deleteEntry(entry),
                 icon: const Icon(Icons.delete_outline),
@@ -1169,7 +1655,7 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
   List<String> _nutritionSummary(NutritionValues nutrition) {
     final values = <String>[];
     void add(String label, double? value, String unit) {
-      if (value != null) values.add('$label ${_number(value)}$unit');
+      if (value != null) values.add('$label ${formatWhole(value)}$unit');
     }
 
     add('Calories', nutrition.calories, ' kcal');
@@ -1179,8 +1665,4 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
     add('Fiber', nutrition.fiberG, ' g');
     return values;
   }
-
-  String _number(double value) => value == value.roundToDouble()
-      ? value.toInt().toString()
-      : value.toString();
 }

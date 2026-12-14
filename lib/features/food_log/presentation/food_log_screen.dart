@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../core/data/local_macro_store.dart';
 import '../../../core/domain/daily_totals.dart';
+import '../../../core/format/numeric_policy.dart';
 import '../../food_search/food_search_sources.dart';
 import '../../food_search/food_sources_controller.dart';
 import '../../food_search/presentation/food_source_access_panel.dart';
@@ -40,6 +41,8 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   int _scrollGeneration = 0;
   final _amountController = TextEditingController(text: '100');
   final _equivalenceController = TextEditingController();
+  bool _equivalenceConfirmed = false;
+  bool _equivalenceClearedForUnit = false;
   final _customUnitController = TextEditingController();
   String _unit = 'g';
   FoodNutritionBasis? _basisChoice;
@@ -206,7 +209,11 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   }
 
   FoodServing? _serving() {
-    final amount = _positive(_amountController.text);
+    final text = _amountController.text.trim();
+    if (!(_unit == 'g' ? isWholeInput(text) : isTwoDecimalInput(text))) {
+      return null;
+    }
+    final amount = _positive(text);
     if (amount == null) return null;
     const masses = {
       'g': MassUnit.gram,
@@ -240,8 +247,16 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   NutritionValues? _nutrition(FoodSearchResult result) {
     final serving = _serving();
     final basis = _basis(result);
+    final equivalenceText = _equivalenceController.text.trim();
     if (serving == null || basis == null) return null;
-    final equivalence = _positive(_equivalenceController.text);
+    final needsEquivalence = basis == FoodNutritionBasis.per100g
+        ? serving is VolumeServing || serving is ItemServing
+        : serving is MassServing || serving is ItemServing;
+    if (needsEquivalence &&
+        (!_equivalenceConfirmed || !isTwoDecimalInput(equivalenceText))) {
+      return null;
+    }
+    final equivalence = needsEquivalence ? _positive(equivalenceText) : null;
     final values = NutritionValues(
       calories: result.caloriesKcalPer100g,
       proteinG: result.proteinGramsPer100g,
@@ -342,7 +357,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
                   ? 'user-entered density: $equivalence g/mL'
                   : null,
             ItemServing() =>
-              'user-entered $equivalence ${basis == FoodNutritionBasis.per100ml ? 'mL' : 'g'} per ${serving.name}',
+              'user-entered $equivalence ${basis == FoodNutritionBasis.per100ml ? 'mL' : 'g'} per ${_unit == 'custom' ? _customUnitController.text.trim() : _unit}',
           };
     return FoodServingSnapshot(
       amount: serving.amount,
@@ -370,11 +385,54 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     );
   }
 
+  // Format recognizable quantities only; leave opaque product identifiers and
+  // all other provider text intact. The provider model remains untouched.
+  String _providerServingLabel(String source) {
+    final quantities = RegExp(
+      r'(?<![A-Za-z0-9_./+\-])((?:\d+(?:\.\d+)?|\.\d+))(\s*)(g|grams?|kg|oz|lbs?|mL|liters?|litres?|fl\s+oz|cups?|tbsp|tsp|bars?|bottles?|packs?|slices?|each)\b',
+      caseSensitive: false,
+    );
+    return source.replaceAllMapped(quantities, (match) {
+      // A separated sign still makes this a signed/opaque token, not a
+      // positive quantity. Preserve it rather than removing its meaning.
+      if (RegExp(r'[+-]\s*$').hasMatch(source.substring(0, match.start))) {
+        return match[0]!;
+      }
+      final value = double.tryParse(match[1]!);
+      if (value == null || !value.isFinite) return match[0]!;
+      final unit = match[3]!;
+      final isGram =
+          unit.toLowerCase() == 'g' ||
+          unit.toLowerCase() == 'gram' ||
+          unit.toLowerCase() == 'grams';
+      return '${isGram ? formatWhole(value) : formatTwoDecimals(value)}${match[2]}$unit';
+    });
+  }
+
   String _previousLabel(FoodLogEntry entry) {
     final serving = entry.serving;
-    return serving == null
-        ? 'Previous portion · amount unknown'
-        : 'Previous portion · ${serving.amount} ${serving.unit}';
+    if (serving == null) return 'Previous portion · amount unknown';
+    final isGram = serving.unit == 'g';
+    final shown = isGram
+        ? formatWhole(serving.amount)
+        : formatTwoDecimals(serving.amount);
+    final editable = isGram
+        ? editableWhole(serving.amount)
+        : editableTwoDecimals(serving.amount);
+    final truncated = double.tryParse(editable) != serving.amount;
+    return 'Previous portion · $shown ${serving.unit}${truncated ? ', saved amount truncated' : ''}';
+  }
+
+  bool _categoryReorderAllowsFoodSubmission() {
+    final status = widget.store.categoryReorderStatus.value;
+    if (status == CategoryReorderStatus.idle) return true;
+    final message = status == CategoryReorderStatus.pending
+        ? 'A category reorder is in progress. Wait for it to finish, then retry saving.'
+        : 'The category reorder needs verification. Use Retry verification, then retry saving.';
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+    return false;
   }
 
   Future<void> _save(
@@ -383,6 +441,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     bool quick = false,
     bool searched = false,
   }) async {
+    if (!_categoryReorderAllowsFoodSubmission()) return;
     if (_saving || _categorySaving || _saveBlocked || !_activeCategoryReady) {
       return;
     }
@@ -801,7 +860,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
             FoodNutritionBasis.unknown => 'nutrition basis unknown',
           }}',
           if (result.servingBasis != null)
-            'Provider serving: ${result.servingBasis}',
+            'Provider serving: ${_providerServingLabel(result.servingBasis!)}',
         ].join(' · '),
       ),
       trailing: const Icon(Icons.chevron_right),
@@ -890,7 +949,8 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   }
 
   Widget _selectedLocal(FoodLogEntry entry) {
-    final amount = _positive(_amountController.text);
+    final text = _amountController.text.trim();
+    final amount = isTwoDecimalInput(text) ? _positive(text) : null;
     final nutrition = amount == null
         ? null
         : nutritionForPreviousPortion(
@@ -944,7 +1004,7 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
         ),
         if (nutrition == null)
           const Text(
-            'Enter a valid finite amount; nutrition must be representable.',
+            'Enter an amount greater than zero with at most 2 decimal places.',
           )
         else
           FoodNutritionCard(
@@ -977,12 +1037,18 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
     final serving = _serving();
     final nutrition = _nutrition(result);
     final basis = _basis(result);
-    final isVolume = serving is VolumeServing;
-    final isItem = serving is ItemServing;
+    final isVolume = const [
+      'mL',
+      'L',
+      'US fl oz',
+      'US cup',
+      'US tbsp',
+      'US tsp',
+    ].contains(_unit);
+    final isItem = !isVolume && !const ['g', 'kg', 'oz', 'lb'].contains(_unit);
     final needsEquivalence = basis == FoodNutritionBasis.per100g
         ? isVolume || isItem
-        : basis == FoodNutritionBasis.per100ml &&
-              (serving is MassServing || isItem);
+        : basis == FoodNutritionBasis.per100ml && (!isVolume || isItem);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -1028,7 +1094,9 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
             'Provider nutrition values per ${basis == FoodNutritionBasis.per100ml ? '100 mL' : '100 g'}. Values below reflect your amount.',
           ),
         if (result.servingBasis != null)
-          Text('Provider serving: ${result.servingBasis}'),
+          Text(
+            'Provider serving: ${_providerServingLabel(result.servingBasis!)}',
+          ),
         TextField(
           key: const Key('food-amount'),
           enabled: !_saving && !_categorySaving && !_saveBlocked,
@@ -1066,8 +1134,13 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
           onChanged: _saving || _categorySaving || _saveBlocked
               ? null
               : (unit) => setState(() {
-                  _unit = unit!;
-                  _equivalenceController.clear();
+                  if (unit != _unit) {
+                    _equivalenceClearedForUnit =
+                        _equivalenceController.text.isNotEmpty;
+                    _equivalenceController.clear();
+                    _equivalenceConfirmed = false;
+                    _unit = unit!;
+                  }
                 }),
         ),
         if (_unit == 'custom')
@@ -1085,28 +1158,36 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
             key: const Key('food-equivalence'),
             controller: _equivalenceController,
             enabled: !_saving && !_categorySaving && !_saveBlocked,
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => setState(() {
+              _equivalenceConfirmed = true;
+              _equivalenceClearedForUnit = false;
+            }),
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
             decoration: InputDecoration(
               labelText: isItem
-                  ? '${basis == FoodNutritionBasis.per100ml ? 'mL' : 'Grams'} per 1 ${serving.name}'
+                  ? '${basis == FoodNutritionBasis.per100ml ? 'mL' : 'Grams'} per 1 ${_unit == 'custom' ? _customUnitController.text.trim() : _unit}'
                   : 'Grams per 1 mL',
-              helperText:
-                  'Enter the food-specific value from a label or measurement.',
+              helperText: _equivalenceClearedForUnit
+                  ? 'Unit changed; re-enter the food-specific equivalence.'
+                  : 'Enter the food-specific value from a label or measurement.',
             ),
           ),
         const SizedBox(height: 12),
-        if (nutrition == null && _positive(_amountController.text) == null)
-          const Text('Enter an amount greater than zero.')
+        if (serving == null)
+          Text(
+            _unit == 'g'
+                ? 'Enter a whole-number amount greater than zero.'
+                : 'Enter an amount greater than zero with at most 2 decimal places.',
+          )
         else if (basis == null)
           const Text('Choose the nutrition basis before logging.')
         else if (nutrition == null)
           const Text(
-            'Enter the required food-specific equivalence and a valid finite amount.',
+            'Enter the food-specific equivalence greater than zero with at most 2 decimal places.',
           )
         else
           FoodNutritionCard(
-            amount: serving!.amount,
+            amount: serving.amount,
             unit: _unit == 'custom' ? _customUnitController.text.trim() : _unit,
             nutrition: nutrition,
           ),
@@ -1232,16 +1313,19 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
               _saveBlocked ||
               !_activeCategoryReady,
           onCancel: _closeQuickCalories,
-          onSubmit: (calories) => _save(
-            FoodLogEntry(
-              id: const Uuid().v4(),
-              date: widget.selectedDate,
-              name: 'Added calories',
-              nutrition: NutritionValues(calories: calories),
-            ),
-            categoryId: _quickCategoryId,
-            quick: true,
-          ),
+          onSubmit: (calories) {
+            if (!_categoryReorderAllowsFoodSubmission()) return;
+            _save(
+              FoodLogEntry(
+                id: const Uuid().v4(),
+                date: widget.selectedDate,
+                name: 'Added calories',
+                nutrition: NutritionValues(calories: calories),
+              ),
+              categoryId: _quickCategoryId,
+              quick: true,
+            );
+          },
         ),
     ],
   );
@@ -1362,6 +1446,13 @@ class _QuickCaloriesFormState extends State<_QuickCaloriesForm> {
                     if (amount == null || !amount.isFinite || amount <= 0) {
                       setState(
                         () => _error = 'Enter a finite amount greater than 0.',
+                      );
+                      return;
+                    }
+                    if (!isWholeInput(_controller.text.trim())) {
+                      setState(
+                        () => _error =
+                            'Enter a whole number (no decimal places).',
                       );
                       return;
                     }

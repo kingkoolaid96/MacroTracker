@@ -408,8 +408,8 @@ void main() {
         ),
       ),
     );
-    expect(find.text('0.0010 kcal'), findsOneWidget);
-    expect(find.text('0.0 g'), findsOneWidget);
+    expect(find.text('<1 kcal'), findsOneWidget);
+    expect(find.text('0 g'), findsOneWidget);
     expect(find.text('Unknown'), findsWidgets);
   });
   test(
@@ -1081,7 +1081,7 @@ void main() {
     );
     await tester.tap(find.byKey(const Key('source-local')));
     await tester.pumpAndSettle();
-    expect(find.text('Previous portion · 3.0 bottle'), findsOneWidget);
+    expect(find.text('Previous portion · 3 bottle'), findsOneWidget);
     await tester.tap(find.text('Juice'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('food-amount')), '2');

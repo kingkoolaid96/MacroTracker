@@ -166,10 +166,10 @@ void main() {
         tester.view.resetViewInsets();
         await tester.testTextInput.receiveAction(TextInputAction.done);
         await tester.pumpAndSettle();
-        final calories = find.text('246.0 kcal');
+        final calories = find.text('246 kcal');
         await tester.ensureVisible(calories);
         await tester.pumpAndSettle();
-        final calorieGlyphs = glyphs(tester, calories, '246.0 kcal');
+        final calorieGlyphs = glyphs(tester, calories, '246 kcal');
         expect(
           calorieGlyphs,
           hasLength(1),

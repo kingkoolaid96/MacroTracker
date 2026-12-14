@@ -70,11 +70,16 @@ class _FoodCategorySelectorState extends State<FoodCategorySelector> {
   String? _loadError;
   int _generation = 0;
   List<FoodCategory> _categories = [];
+  bool _verifying = false;
+
+  bool get _reorderBlocked =>
+      widget.store.categoryReorderStatus.value != CategoryReorderStatus.idle;
 
   @override
   void initState() {
     super.initState();
     FoodCategoryChanges.add(widget.store, _categoryChanged);
+    widget.store.categoryReorderStatus.addListener(_reorderChanged);
     _initialize();
   }
 
@@ -82,6 +87,9 @@ class _FoodCategorySelectorState extends State<FoodCategorySelector> {
   void didUpdateWidget(covariant FoodCategorySelector oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.store != widget.store) {
+      oldWidget.store.categoryReorderStatus.removeListener(_reorderChanged);
+      widget.store.categoryReorderStatus.addListener(_reorderChanged);
+      _verifying = false;
       FoodCategoryChanges.remove(oldWidget.store, _categoryChanged);
       FoodCategoryChanges.add(widget.store, _categoryChanged);
     }
@@ -93,6 +101,7 @@ class _FoodCategorySelectorState extends State<FoodCategorySelector> {
 
   @override
   void dispose() {
+    widget.store.categoryReorderStatus.removeListener(_reorderChanged);
     FoodCategoryChanges.remove(widget.store, _categoryChanged);
     super.dispose();
   }
@@ -101,14 +110,48 @@ class _FoodCategorySelectorState extends State<FoodCategorySelector> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         widget.onAvailabilityChanged?.call(
-          available && !_loading && _loadError == null && !_creating,
+          available &&
+              !_loading &&
+              _loadError == null &&
+              !_creating &&
+              !_reorderBlocked,
         );
       }
     });
   }
 
+  void _reorderChanged() {
+    if (!mounted) return;
+    if (_reorderBlocked) {
+      ++_generation;
+      setState(() => _loading = false);
+      _availability(false);
+    } else {
+      _initialize();
+    }
+  }
+
+  Future<void> _verifyReorder() async {
+    if (_verifying ||
+        widget.store.categoryReorderStatus.value !=
+            CategoryReorderStatus.uncertain) {
+      return;
+    }
+    final store = widget.store;
+    setState(() => _verifying = true);
+    try {
+      await store.verifyFoodCategoryReorder();
+    } catch (_) {
+      // Remain blocked; the same verification can safely be retried.
+    } finally {
+      if (mounted && identical(store, widget.store)) {
+        setState(() => _verifying = false);
+      }
+    }
+  }
+
   void _categoryChanged(bool fromSelector) {
-    if (!mounted || _loading || _creating) return;
+    if (!mounted || _loading || _creating || _reorderBlocked) return;
     try {
       final categories = widget.store.listFoodCategories(widget.date);
       final missing =
@@ -124,6 +167,14 @@ class _FoodCategorySelectorState extends State<FoodCategorySelector> {
 
   Future<void> _initialize() async {
     final generation = ++_generation;
+    if (_reorderBlocked) {
+      setState(() {
+        _loading = false;
+        _loadError = null;
+      });
+      _availability(false);
+      return;
+    }
     final store = widget.store;
     final date = widget.date;
     setState(() {
@@ -135,7 +186,7 @@ class _FoodCategorySelectorState extends State<FoodCategorySelector> {
     try {
       await store.ensureFoodCategoriesForDay(date);
       final categories = store.listFoodCategories(date);
-      if (!mounted || generation != _generation) return;
+      if (!mounted || generation != _generation || _reorderBlocked) return;
       setState(() {
         _categories = categories;
         _loading = false;
@@ -155,7 +206,8 @@ class _FoodCategorySelectorState extends State<FoodCategorySelector> {
   }
 
   Future<void> _createCategory() async {
-    if (_creating ||
+    if (_reorderBlocked ||
+        _creating ||
         _loading ||
         _loadError != null ||
         !widget.enabled ||
@@ -169,7 +221,22 @@ class _FoodCategorySelectorState extends State<FoodCategorySelector> {
       context: context,
       builder: (_) => const _CreateCategoryDialog(),
     );
-    if (!mounted || name == null || generation != _generation) return;
+    if (!mounted || name == null) return;
+    if (generation != _generation ||
+        _reorderBlocked ||
+        !widget.enabled ||
+        !(widget.canChange?.call() ?? true)) {
+      const message =
+          'Category was not created. Please try again when categories are available.';
+      if (widget.onErrorChanged != null) {
+        widget.onErrorChanged!(message);
+      } else {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(const SnackBar(content: Text(message)));
+      }
+      return;
+    }
     if (_categories.any(
       (c) => c.name.trim().toLowerCase() == name.toLowerCase(),
     )) {
@@ -201,6 +268,22 @@ class _FoodCategorySelectorState extends State<FoodCategorySelector> {
       failed = true;
     }
     try {
+      if (generation != _generation || _reorderBlocked) {
+        if (mounted &&
+            identical(store, widget.store) &&
+            DateUtils.isSameDay(date, widget.date)) {
+          const message =
+              "Category creation finished while category order changed. Check categories before retrying.";
+          if (onErrorChanged != null) {
+            onErrorChanged(message);
+          } else {
+            ScaffoldMessenger.of(
+              context,
+            ).showSnackBar(const SnackBar(content: Text(message)));
+          }
+        }
+        return;
+      }
       final categories = store.listFoodCategories(date);
       final committed = categories.any((c) => c.id == category.id);
       if (mounted && generation == _generation) {
@@ -271,14 +354,24 @@ class _FoodCategorySelectorState extends State<FoodCategorySelector> {
             ),
           ),
       ],
-      onChanged: _creating || _loading || _loadError != null || !widget.enabled
+      onChanged:
+          _reorderBlocked ||
+              _creating ||
+              _loading ||
+              _loadError != null ||
+              !widget.enabled
           ? null
           : widget.onChanged,
     );
     final add = IconButton(
       key: const Key('food-category-add'),
       tooltip: 'New category',
-      onPressed: _creating || _loading || _loadError != null || !widget.enabled
+      onPressed:
+          _reorderBlocked ||
+              _creating ||
+              _loading ||
+              _loadError != null ||
+              !widget.enabled
           ? null
           : _createCategory,
       icon: const Icon(Icons.add_circle_outline),
@@ -301,7 +394,25 @@ class _FoodCategorySelectorState extends State<FoodCategorySelector> {
               add,
             ],
           ),
-        if (_loadError != null)
+        if (_reorderBlocked)
+          Wrap(
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Text(
+                widget.store.categoryReorderStatus.value ==
+                        CategoryReorderStatus.pending
+                    ? 'Category order is being saved.'
+                    : 'Could not verify category order.',
+              ),
+              if (widget.store.categoryReorderStatus.value ==
+                  CategoryReorderStatus.uncertain)
+                TextButton(
+                  onPressed: _verifying ? null : _verifyReorder,
+                  child: const Text('Retry verification'),
+                ),
+            ],
+          ),
+        if (_loadError != null && !_reorderBlocked)
           Wrap(
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [

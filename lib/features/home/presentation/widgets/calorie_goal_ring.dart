@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:macro_tracker/core/format/numeric_policy.dart';
 import 'package:macro_tracker/core/theme/solar_tokens.dart';
 
 /// Semicircle calorie gauge. The ring always represents calories only; nutrient
@@ -8,11 +9,13 @@ import 'package:macro_tracker/core/theme/solar_tokens.dart';
 class CalorieGoalRing extends StatelessWidget {
   final double consumedKcal;
   final double? goalKcal;
+  final bool hasIncompleteCalories;
 
   const CalorieGoalRing({
     super.key,
     required this.consumedKcal,
     required this.goalKcal,
+    this.hasIncompleteCalories = false,
   });
 
   double get progress {
@@ -27,18 +30,57 @@ class CalorieGoalRing extends StatelessWidget {
     final ringColor = goalKcal != null && consumedKcal > goalKcal!
         ? theme.colorScheme.error
         : SolarPalette.of(context).calories;
-    final consumed = consumedKcal.round();
-    final goal = goalKcal?.round();
-    final description = goal == null
+    final consumed = formatWhole(consumedKcal);
+    final goal = goalKcal == null ? null : formatWhole(goalKcal!);
+    final baseDescription = goal == null
         ? '$consumed kcal consumed; calorie goal not set'
         : '$consumed of $goal kcal consumed';
+    final description = hasIncompleteCalories
+        ? '$baseDescription; known subtotal, incomplete calorie data'
+        : baseDescription;
+
+    final valueText = goal == null
+        ? '$consumed kcal'
+        : '$consumed / $goal kcal';
+    final valueStyle = theme.textTheme.titleLarge?.copyWith(
+      fontWeight: FontWeight.w700,
+    );
+    final textPainter = TextPainter(
+      text: TextSpan(text: valueText, style: valueStyle),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: 244);
+    final subtitleStyle = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    double subtitleHeight(String text) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: subtitleStyle),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout(maxWidth: 244);
+      final height = painter.height;
+      painter.dispose();
+      return height;
+    }
+
+    final ringHeight = math.max(
+      124.0,
+      textPainter.height +
+          (goal == null ? subtitleHeight('Set a calorie goal') : 0) +
+          (hasIncompleteCalories
+              ? subtitleHeight('Known subtotal · incomplete')
+              : 0) +
+          60,
+    );
+    textPainter.dispose();
 
     return Semantics(
       identifier: 'home-calorie-goal-ring',
       container: true,
       label: description,
       child: SizedBox(
-        height: 124,
+        height: ringHeight,
         width: 260,
         child: Stack(
           alignment: Alignment.center,
@@ -58,21 +100,27 @@ class CalorieGoalRing extends StatelessWidget {
             ),
             Positioned(
               bottom: 8,
+              left: 8,
+              right: 8,
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(
-                    goal == null ? '$consumed kcal' : '$consumed / $goal kcal',
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
+                    valueText,
+                    textAlign: TextAlign.center,
+                    style: valueStyle,
                   ),
+                  if (hasIncompleteCalories)
+                    Text(
+                      'Known subtotal · incomplete',
+                      textAlign: TextAlign.center,
+                      style: subtitleStyle,
+                    ),
                   if (goal == null)
                     Text(
                       'Set a calorie goal',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
+                      textAlign: TextAlign.center,
+                      style: subtitleStyle,
                     ),
                 ],
               ),

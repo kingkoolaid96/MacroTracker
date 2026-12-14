@@ -78,8 +78,8 @@ void main() {
         final render = tester.renderObject<RenderParagraph>(heading);
         expect(render.didExceedMaxLines, isFalse);
         expect(tester.getRect(heading).right, lessThanOrEqualTo(320));
-        expect(find.text('246.0 kcal'), findsOneWidget);
-        expect(find.text('0.0 g'), findsOneWidget);
+        expect(find.text('246 kcal'), findsOneWidget);
+        expect(find.text('0 g'), findsOneWidget);
         expect(find.text('Unknown'), findsWidgets);
         expect(tester.takeException(), isNull);
       },

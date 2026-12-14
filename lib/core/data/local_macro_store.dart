@@ -2,10 +2,26 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
 import 'package:hive_ce/hive.dart';
 
 import '../domain/app_settings.dart';
 import '../domain/daily_totals.dart';
+
+/// Availability of category edits for an open Hive box.
+enum CategoryReorderStatus { idle, pending, uncertain }
+
+/// A food or category edit was refused because a reorder is not settled.
+/// Pending means wait; uncertain means run verifyFoodCategoryReorder first.
+class FoodCategoryReorderConflict extends StateError {
+  FoodCategoryReorderConflict(this.categoryStatus)
+    : super(
+        'Food category reorder is ${categoryStatus.name}; '
+        'wait or verify before editing',
+      );
+
+  final CategoryReorderStatus categoryStatus;
+}
 
 /// JSON-backed local persistence for macro-tracking data.
 ///
@@ -35,6 +51,41 @@ class LocalMacroStore {
   /// Identity shared by store wrappers over the same open box.
   Object get notificationIdentity => _box;
 
+  /// Shared across wrappers of this open box. Listen to disable category edits
+  /// while pending or uncertain; remove listeners when the view is disposed.
+  ValueListenable<CategoryReorderStatus> get categoryReorderStatus =>
+      (_writeQueues[_box] ??= _DiaryWriteQueue()).reorderStatus;
+
+  /// Verify the last uncertain reorder without writing. Reads are serialized
+  /// behind all prior diary writes. Throws if either outcome cannot be proven;
+  /// the box remains blocked until a later verification succeeds.
+  Future<void> verifyFoodCategoryReorder() => _serializeWrite(() {
+    final queue = _writeQueues[_box]!;
+    if (queue.reorderStatus.value == CategoryReorderStatus.pending) {
+      throw StateError('A category reorder is pending');
+    }
+    if (queue.reorderStatus.value == CategoryReorderStatus.uncertain) {
+      _verifyReorderInQueue(queue);
+    }
+    return Future.value();
+  });
+
+  void _verifyReorderInQueue(_DiaryWriteQueue queue, {bool publish = true}) {
+    final attempt = queue.reorderAttempt;
+    if (attempt == null) throw StateError('Missing reorder verification data');
+    final actual = _box.get(_categoryStateKey);
+    final legacy = _box.get(_categoriesKey);
+    // Parse and validate both categories and foods before making edits available.
+    _readCategoryState();
+    listFoodEntries();
+    if (legacy != attempt.legacy ||
+        (actual != attempt.before && actual != attempt.after)) {
+      throw StateError('Category reorder outcome is ambiguous');
+    }
+    queue.reorderAttempt = null;
+    if (publish) queue.reorderStatus.value = CategoryReorderStatus.idle;
+  }
+
   AppSettings? loadSettings() {
     final encoded = _box.get(_settingsKey);
     if (encoded == null) return null;
@@ -56,6 +107,7 @@ class LocalMacroStore {
 
   /// Adds missing defaults only on the first explicit initialization of a day.
   Future<void> ensureFoodCategoriesForDay(DateTime day) {
+    _assertCategoryAvailable(_writeQueues[_box]);
     // Only inspect the marker outside the queue when no queued or in-flight
     // category operation can have made Hive's visible state optimistic.
     if ((_writeQueues[_box]?.categoryWrites ?? 0) == 0) {
@@ -91,6 +143,92 @@ class LocalMacroStore {
       state.days.add(date);
       return Future.sync(() => _writeCategoryState(state));
     }, categoryWrite: true);
+  }
+
+  /// Reorders existing records for [day] without initializing it or touching food.
+  /// [expectedIds] must match the current day order exactly, and [orderedIds]
+  /// must be its unique permutation. Stale or invalid input throws StateError.
+  ///
+  /// A Hive write can commit and then throw. On any error, read back categories
+  /// before retrying or allowing category edits; if readback fails, report an
+  /// uncertain outcome and block edits until reliable verification is possible.
+  /// No rollback snapshot is written and the original storage error propagates.
+  Future<void> reorderFoodCategories(
+    DateTime day,
+    List<String> expectedIds,
+    List<String> orderedIds,
+  ) {
+    final expected = List<String>.of(expectedIds);
+    final ordered = List<String>.of(orderedIds);
+    return _serializeWrite(
+      () async {
+        final state = _readCategoryState();
+        final date = _dateToJson(day);
+        final slots = <int>[];
+        final records = <String, Map<String, dynamic>>{};
+        for (var i = 0; i < state.records.length; i++) {
+          final record = state.records[i];
+          final category = _categoryFromJson(record);
+          if (_dateToJson(category.date) == date) {
+            slots.add(i);
+            records[category.id] = record;
+          }
+        }
+        final current = slots
+            .map((i) => _categoryFromJson(state.records[i]).id)
+            .toList();
+        if (expected.length != current.length ||
+            List.generate(
+              current.length,
+              (i) => expected[i] == current[i],
+            ).contains(false) ||
+            ordered.length != current.length ||
+            ordered.toSet().length != ordered.length ||
+            !records.keys.toSet().containsAll(ordered)) {
+          throw StateError('Stale or invalid food category order');
+        }
+        if (List.generate(
+          current.length,
+          (i) => ordered[i] == current[i],
+        ).every((same) => same)) {
+          return Future.value();
+        }
+        for (var i = 0; i < slots.length; i++) {
+          state.records[slots[i]] = records[ordered[i]]!;
+        }
+        final before = _box.get(_categoryStateKey);
+        final legacy = _box.get(_categoriesKey);
+        final after = before == null
+            ? jsonEncode({
+                ...state.root,
+                'version': 1,
+                'records': state.records,
+                'days': state.days,
+                'deletedDefaults': state.deletedDefaults,
+              })
+            : jsonEncode({...state.root, 'records': state.records});
+        final queue = _writeQueues[_box]!;
+        queue.reorderAttempt = _ReorderAttempt(before, after, legacy);
+        try {
+          await _box.put(_categoryStateKey, after);
+          queue.reorderAttempt = null;
+        } catch (error, stack) {
+          try {
+            queue.reorderStatus.value = CategoryReorderStatus.uncertain;
+          } catch (_) {
+            // The status is set before listeners run. Preserve the write error.
+          }
+          try {
+            _verifyReorderInQueue(queue, publish: false);
+          } catch (_) {
+            // Preserve the original write error and retain the uncertainty guard.
+          }
+          Error.throwWithStackTrace(error, stack);
+        }
+      },
+      categoryWrite: true,
+      reorderWrite: true,
+    );
   }
 
   /// Renames exactly one record, retaining its id, date and unknown fields.
@@ -281,6 +419,9 @@ class LocalMacroStore {
     }, categoryWrite: true);
   }
 
+  /// Food mutations, including uncategorized entries, reject new work with
+  /// [FoodCategoryReorderConflict] while a reorder is pending or uncertain.
+  /// Previously queued food mutations keep their position ahead of the reorder.
   Future<void> addFoodEntry(FoodLogEntry entry) {
     return _serializeWrite(() {
       _validateFoodCategory(entry);
@@ -290,7 +431,7 @@ class LocalMacroStore {
       }
       entries.add(_foodToJson(entry));
       return Future.sync(() => _writeList(_foodsKey, entries, (json) => json));
-    });
+    }, foodWrite: true);
   }
 
   /// An omitted serving retains stored metadata. Set clearServing explicitly
@@ -364,7 +505,7 @@ class LocalMacroStore {
         raw['serving'] = serving;
       }
       return Future.sync(() => _writeList(_foodsKey, entries, (json) => json));
-    });
+    }, foodWrite: true);
   }
 
   static bool _sameFoodEntry(FoodLogEntry a, FoodLogEntry b) {
@@ -414,41 +555,95 @@ class LocalMacroStore {
       entries.removeAt(index);
       await _writeList(_foodsKey, entries, (json) => json);
       return true;
-    });
+    }, foodWrite: true);
+  }
+
+  static void _assertCategoryAvailable(_DiaryWriteQueue? queue) {
+    if (queue != null &&
+        queue.reorderStatus.value != CategoryReorderStatus.idle) {
+      throw FoodCategoryReorderConflict(queue.reorderStatus.value);
+    }
   }
 
   Future<T> _serializeWrite<T>(
     Future<T> Function() write, {
     bool categoryWrite = false,
+    bool reorderWrite = false,
+    bool foodWrite = false,
   }) {
     final queue = _writeQueues[_box] ??= _DiaryWriteQueue();
+    if (categoryWrite || foodWrite) _assertCategoryAvailable(queue);
+    final sequence = ++queue.writeSequence;
+    if (reorderWrite) queue.reorderSequence = sequence;
     if (categoryWrite) queue.categoryWrites++;
     final previous = queue.tail;
     final finished = Completer<void>();
     queue.tail = finished.future;
 
-    void release() {
+    void release({bool aborted = false}) {
       if (categoryWrite) queue.categoryWrites--;
-      if (identical(queue.tail, finished.future)) queue.tail = null;
-      finished.complete();
+      if (identical(queue.tail, finished.future)) {
+        queue.tail = aborted ? previous : null;
+      }
+      // If publication fails before this write starts, later work must still
+      // wait for the previously queued write rather than passing its gate.
+      if (aborted && previous != null) {
+        finished.complete(previous);
+      } else {
+        finished.complete();
+      }
+      if (reorderWrite && queue.reorderAttempt == null) {
+        queue.reorderStatus.value = CategoryReorderStatus.idle;
+      }
+    }
+
+    Future<T> run() {
+      if (foodWrite) {
+        final status = queue.reorderStatus.value;
+        // A pending reorder may have been queued after this food write. In
+        // that case FIFO puts this write first, despite the early UI signal.
+        final earlierThanPending =
+            status == CategoryReorderStatus.pending &&
+            queue.reorderSequence != null &&
+            sequence < queue.reorderSequence!;
+        if (status != CategoryReorderStatus.idle && !earlierThanPending) {
+          throw FoodCategoryReorderConflict(status);
+        }
+      }
+      return write();
     }
 
     late final Future<T> result;
     try {
+      if (reorderWrite) {
+        queue.reorderStatus.value = CategoryReorderStatus.pending;
+      }
       // Start an idle queue immediately, preserving synchronous validation.
-      result = previous == null ? write() : previous.then((_) => write());
-    } catch (_) {
-      release();
-      rethrow;
+      result = previous == null ? run() : previous.then((_) => run());
+    } catch (error, stack) {
+      try {
+        release(aborted: true);
+      } catch (_) {
+        // A cleanup listener must never mask the original error.
+      }
+      Error.throwWithStackTrace(error, stack);
     }
-    // The gate always succeeds; callers still receive the original error.
-    result.then<void>(
-      (_) => release(),
-      onError: (Object _, StackTrace _) {
+    // The gate always succeeds; preserve a write error even if notifying a
+    // cleanup listener throws. A cleanup error on success is returned.
+    return result.then<T>(
+      (value) {
         release();
+        return value;
+      },
+      onError: (Object error, StackTrace stack) {
+        try {
+          release();
+        } catch (_) {
+          // Preserve the original write error.
+        }
+        Error.throwWithStackTrace(error, stack);
       },
     );
-    return result;
   }
 
   List<CalorieAdjustment> listCalorieAdjustments() =>
@@ -648,7 +843,18 @@ class _CategoryState {
   final Map<String, List<String>> deletedDefaults;
 }
 
+class _ReorderAttempt {
+  _ReorderAttempt(this.before, this.after, this.legacy);
+  final String? before;
+  final String after;
+  final String? legacy;
+}
+
 class _DiaryWriteQueue {
   Future<void>? tail;
   int categoryWrites = 0;
+  int writeSequence = 0;
+  int? reorderSequence;
+  final reorderStatus = ValueNotifier(CategoryReorderStatus.idle);
+  _ReorderAttempt? reorderAttempt;
 }
