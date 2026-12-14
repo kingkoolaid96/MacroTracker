@@ -20,12 +20,6 @@ class AppSettings {
     Nutrient.fiber,
   ];
 
-  static const Set<Nutrient> _legacyDefaultEnabledNutrients = {
-    Nutrient.fiber,
-    Nutrient.protein,
-    Nutrient.fat,
-  };
-
   final double? calorieGoal;
   final Set<Nutrient> enabledNutrients;
   final List<Nutrient> nutrientOrder;
@@ -102,10 +96,6 @@ class AppSettings {
       final enabled = rawEnabled == null
           ? defaultEnabledNutrients
           : _parseEnabledNutrients(rawEnabled);
-      final migratedEnabled =
-          _setEquals(enabled, _legacyDefaultEnabledNutrients)
-          ? defaultEnabledNutrients
-          : enabled;
       final rawOrder = json['nutrientOrder'];
       final order = rawOrder == null
           ? defaultNutrientOrder
@@ -116,7 +106,7 @@ class AppSettings {
           : _parseGoals(rawGoals);
       return AppSettings(
         calorieGoal: calorieGoal,
-        enabledNutrients: migratedEnabled,
+        enabledNutrients: enabled,
         nutrientOrder: order,
         nutrientGoals: goals,
       );

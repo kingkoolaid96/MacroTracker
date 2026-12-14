@@ -503,6 +503,40 @@ void main() {
   );
 
   test(
+    'explicit fiber, protein and fat survive Hive reopen without rewriting settings',
+    () async {
+      final settings = AppSettings(
+        calorieGoal: 1900,
+        enabledNutrients: {Nutrient.fiber, Nutrient.protein, Nutrient.fat},
+        nutrientOrder: [
+          Nutrient.fiber,
+          Nutrient.fat,
+          Nutrient.protein,
+          Nutrient.carbohydrates,
+        ],
+        nutrientGoals: {
+          Nutrient.fiber: 31,
+          Nutrient.protein: 125,
+          Nutrient.fat: 65,
+          Nutrient.carbohydrates: 220,
+        },
+      );
+      store.saveSettings(settings);
+      await box.flush();
+      final original = box.get('settings');
+      await box.close();
+      box = await Hive.openBox<String>('macro-store');
+      final reopened = LocalMacroStore(box);
+      expect(reopened.loadSettings(), settings);
+      expect(box.get('settings'), original);
+      await box.close();
+      box = await Hive.openBox<String>('macro-store');
+      expect(LocalMacroStore(box).loadSettings(), settings);
+      expect(box.get('settings'), original);
+    },
+  );
+
+  test(
     'settings and entries persist through JSON in the injected box',
     () async {
       final settings = AppSettings(

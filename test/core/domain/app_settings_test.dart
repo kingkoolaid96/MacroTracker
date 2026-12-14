@@ -64,12 +64,50 @@ void main() {
     });
   });
 
-  test('migrates the previous default nutrient visibility to three macros', () {
-    final settings = AppSettings.fromJson({
-      'enabledNutrients': ['fat', 'fiber', 'protein'],
-    });
+  test(
+    'preserves explicit legacy visibility even if it matches an old default',
+    () {
+      final settings = AppSettings.fromJson({
+        'enabledNutrients': ['fat', 'fiber', 'protein'],
+      });
 
-    expect(settings.enabledNutrients, AppSettings.defaultEnabledNutrients);
+      expect(settings.enabledNutrients, {
+        Nutrient.fat,
+        Nutrient.fiber,
+        Nutrient.protein,
+      });
+    },
+  );
+
+  test('missing enabled nutrients uses fresh-install defaults', () {
+    expect(
+      AppSettings.fromJson({}).enabledNutrients,
+      AppSettings.defaultEnabledNutrients,
+    );
+    expect(
+      AppSettings.fromJson({'enabledNutrients': <String>[]}).enabledNutrients,
+      isEmpty,
+    );
+  });
+
+  test('round-trips explicit fiber, protein and fat with order and goals', () {
+    final settings = AppSettings(
+      calorieGoal: 1900,
+      enabledNutrients: {Nutrient.fiber, Nutrient.protein, Nutrient.fat},
+      nutrientOrder: [
+        Nutrient.fiber,
+        Nutrient.fat,
+        Nutrient.protein,
+        Nutrient.carbohydrates,
+      ],
+      nutrientGoals: {
+        Nutrient.fiber: 31,
+        Nutrient.protein: 125,
+        Nutrient.fat: 65,
+        Nutrient.carbohydrates: 220,
+      },
+    );
+    expect(AppSettings.fromJson(settings.toJson()), settings);
   });
 
   test('preserves custom nutrient visibility during defaults migration', () {
