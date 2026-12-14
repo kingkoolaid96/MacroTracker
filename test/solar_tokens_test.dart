@@ -4,6 +4,99 @@ import 'package:macro_tracker/core/theme/app_theme.dart' hide SolarColors;
 import 'package:macro_tracker/core/theme/solar_tokens.dart';
 
 void main() {
+  testWidgets('selected palette is available through the theme', (
+    tester,
+  ) async {
+    SolarPalette? selected;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SolarTheme.build(forestDusk: true),
+        home: Builder(
+          builder: (context) {
+            selected = SolarPalette.of(context);
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(selected!.sky, const Color(0xFF181B17));
+    expect(selected!.sky, isNot(SolarColors.sky));
+  });
+  test(
+    'both runtime palettes retain semantic colors and accessible surfaces',
+    () {
+      for (final forest in [false, true]) {
+        final theme = SolarTheme.build(forestDusk: forest);
+        final p = theme.extension<SolarPalette>()!;
+        expect(p.calories, p.cyan);
+        expect(p.protein, p.green);
+        expect(p.carbs, p.gold);
+        expect(p.fiber, p.lime);
+        expect(p.fat, forest ? const Color(0xFF85DFD3) : SolarColors.fat);
+        expect({p.calories, p.protein, p.carbs, p.fat, p.fiber}, hasLength(5));
+        for (final surface in [p.sky, p.twilight, p.card]) {
+          for (final ink in [
+            p.text,
+            p.secondaryText,
+            p.mutedText,
+            p.calories,
+            p.protein,
+            p.carbs,
+            p.fat,
+            p.fiber,
+            p.error,
+          ]) {
+            expect(
+              contrast(ink, surface),
+              greaterThanOrEqualTo(4.5),
+              reason: '$forest $ink on $surface',
+            );
+          }
+        }
+        for (final border in [
+          theme.inputDecorationTheme.enabledBorder!,
+          theme.inputDecorationTheme.focusedBorder!,
+          theme.inputDecorationTheme.errorBorder!,
+          theme.inputDecorationTheme.focusedErrorBorder!,
+        ]) {
+          for (final surface in [p.sky, p.twilight, p.card]) {
+            expect(
+              contrast(border.borderSide.color, surface),
+              greaterThanOrEqualTo(3),
+              reason: '$forest $border on $surface',
+            );
+          }
+        }
+        expect(theme.scaffoldBackgroundColor, p.sky);
+        expect(theme.cardTheme.color, p.card);
+        expect(theme.dialogTheme.backgroundColor, p.card);
+        expect(theme.appBarTheme.backgroundColor, p.twilight);
+        expect(theme.inputDecorationTheme.fillColor, p.twilight);
+        expect(theme.colorScheme.primary, p.cyan);
+        expect(
+          theme.filledButtonTheme.style!.backgroundColor!.resolve({}),
+          p.cyan,
+        );
+        expect(
+          contrast(theme.colorScheme.onPrimary, p.cyan),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+      expect(
+        SolarTheme.build().extension<SolarPalette>(),
+        SolarPalette.nighttime,
+      );
+      expect(
+        SolarPalette.nighttime.lerp(SolarPalette.forestDusk, 1).sky,
+        SolarPalette.forestDusk.sky,
+      );
+      expect(
+        SolarPalette.nighttime.copyWith(sky: Colors.black).sky,
+        Colors.black,
+      );
+    },
+  );
+
   test('nutrient roles use their specified colors', () {
     expect(SolarColors.calories, SolarColors.skyGlow);
     expect(SolarColors.protein, SolarColors.leafGreen);

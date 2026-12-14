@@ -101,7 +101,9 @@ void main() {
       reason: 'GitHub check remained pending',
     );
     expect(find.byKey(const Key('app-update-available')), findsOneWidget);
-    await tester.tap(find.byTooltip('App updates'));
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('App updates'));
     await tester.pumpAndSettle();
     expect(find.text('Build 3'), findsOneWidget);
     await tester.tap(find.text('Download and install'));

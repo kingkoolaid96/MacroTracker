@@ -28,30 +28,33 @@ abstract final class SolarDecorations {
 }
 
 abstract final class SolarTheme {
-  static ThemeData build() {
-    const scheme = ColorScheme.dark(
-      primary: SolarColors.cyan,
-      onPrimary: SolarColors.sky,
-      secondary: SolarColors.green,
-      onSecondary: SolarColors.sky,
-      tertiary: SolarColors.gold,
-      onTertiary: SolarColors.sky,
-      error: SolarColors.error,
-      onError: SolarColors.sky,
-      surface: SolarColors.sky,
-      onSurface: SolarColors.text,
-      onSurfaceVariant: SolarColors.secondaryText,
-      surfaceContainerLowest: SolarColors.sky,
-      surfaceContainerLow: SolarColors.twilight,
-      surfaceContainer: SolarColors.card,
-      surfaceContainerHigh: SolarColors.card,
-      surfaceContainerHighest: SolarColors.border,
-      outline: SolarColors.mutedText,
-      outlineVariant: SolarColors.border,
-      primaryContainer: SolarColors.border,
-      onPrimaryContainer: SolarColors.text,
-      secondaryContainer: SolarColors.card,
-      onSecondaryContainer: SolarColors.green,
+  static ThemeData build({bool forestDusk = false}) {
+    final palette = forestDusk
+        ? SolarPalette.forestDusk
+        : SolarPalette.nighttime;
+    final scheme = ColorScheme.dark(
+      primary: palette.cyan,
+      onPrimary: palette.sky,
+      secondary: palette.green,
+      onSecondary: palette.sky,
+      tertiary: palette.gold,
+      onTertiary: palette.sky,
+      error: palette.error,
+      onError: palette.sky,
+      surface: palette.sky,
+      onSurface: palette.text,
+      onSurfaceVariant: palette.secondaryText,
+      surfaceContainerLowest: palette.sky,
+      surfaceContainerLow: palette.twilight,
+      surfaceContainer: palette.card,
+      surfaceContainerHigh: palette.card,
+      surfaceContainerHighest: palette.border,
+      outline: palette.mutedText,
+      outlineVariant: palette.border,
+      primaryContainer: palette.border,
+      onPrimaryContainer: palette.text,
+      secondaryContainer: palette.card,
+      onSecondaryContainer: palette.green,
     );
     final base = ThemeData(
       brightness: Brightness.dark,
@@ -59,103 +62,104 @@ abstract final class SolarTheme {
       useMaterial3: true,
     );
     final typography = base.typography;
-    const shape = RoundedRectangleBorder(
+    final shape = RoundedRectangleBorder(
       borderRadius: BorderRadius.all(
         Radius.circular(SolarDecorations.radiusMedium),
       ),
-      side: SolarDecorations.border,
+      side: BorderSide(color: palette.border),
     );
-    const fieldBorder = OutlineInputBorder(
+    final fieldBorder = OutlineInputBorder(
       borderRadius: BorderRadius.all(
         Radius.circular(SolarDecorations.radiusSmall),
       ),
       // Unlike decorative card borders, input boundaries must be legible.
-      borderSide: BorderSide(color: SolarColors.mutedText),
+      borderSide: BorderSide(color: palette.mutedText),
     );
     return base.copyWith(
-      scaffoldBackgroundColor: SolarColors.sky,
+      extensions: [palette],
+      scaffoldBackgroundColor: palette.sky,
       typography: typography.copyWith(
         englishLike: _largerPrincipalText(typography.englishLike),
         dense: _largerPrincipalText(typography.dense),
         tall: _largerPrincipalText(typography.tall),
       ),
-      cardTheme: const CardThemeData(
-        color: SolarColors.card,
+      cardTheme: CardThemeData(
+        color: palette.card,
         elevation: 0,
         shape: shape,
         margin: EdgeInsets.all(4),
       ),
-      dialogTheme: const DialogThemeData(
-        backgroundColor: SolarColors.card,
+      dialogTheme: DialogThemeData(
+        backgroundColor: palette.card,
         surfaceTintColor: Colors.transparent,
         shape: shape,
       ),
-      appBarTheme: const AppBarTheme(
-        backgroundColor: SolarColors.twilight,
-        foregroundColor: SolarColors.text,
+      appBarTheme: AppBarTheme(
+        backgroundColor: palette.twilight,
+        foregroundColor: palette.text,
         surfaceTintColor: Colors.transparent,
       ),
-      inputDecorationTheme: const InputDecorationTheme(
+      inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: SolarColors.twilight,
-        labelStyle: TextStyle(color: SolarColors.secondaryText),
-        hintStyle: TextStyle(color: SolarColors.mutedText),
+        fillColor: palette.twilight,
+        labelStyle: TextStyle(color: palette.secondaryText),
+        hintStyle: TextStyle(color: palette.mutedText),
         border: fieldBorder,
         enabledBorder: fieldBorder,
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.all(
             Radius.circular(SolarDecorations.radiusSmall),
           ),
-          borderSide: BorderSide(color: SolarColors.cyan, width: 2),
+          borderSide: BorderSide(color: palette.cyan, width: 2),
         ),
         focusedErrorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.all(
             Radius.circular(SolarDecorations.radiusSmall),
           ),
-          borderSide: BorderSide(color: SolarColors.error, width: 2),
+          borderSide: BorderSide(color: palette.error, width: 2),
         ),
         errorBorder: OutlineInputBorder(
           borderRadius: BorderRadius.all(
             Radius.circular(SolarDecorations.radiusSmall),
           ),
-          borderSide: BorderSide(color: SolarColors.error),
+          borderSide: BorderSide(color: palette.error),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          backgroundColor: SolarColors.cyan,
-          foregroundColor: SolarColors.sky,
+          backgroundColor: palette.cyan,
+          foregroundColor: palette.sky,
           shape: const StadiumBorder(),
         ),
       ),
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
-          backgroundColor: SolarColors.cyan,
-          foregroundColor: SolarColors.sky,
+          backgroundColor: palette.cyan,
+          foregroundColor: palette.sky,
           shape: const StadiumBorder(),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          foregroundColor: SolarColors.cyan,
-          side: const BorderSide(color: SolarColors.cyan),
+          foregroundColor: palette.cyan,
+          side: BorderSide(color: palette.cyan),
           shape: const StadiumBorder(),
         ),
       ),
       textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(foregroundColor: SolarColors.cyan),
+        style: TextButton.styleFrom(foregroundColor: palette.cyan),
       ),
-      navigationBarTheme: const NavigationBarThemeData(
-        backgroundColor: SolarColors.twilight,
-        indicatorColor: SolarColors.border,
+      navigationBarTheme: NavigationBarThemeData(
+        backgroundColor: palette.twilight,
+        indicatorColor: palette.border,
         surfaceTintColor: Colors.transparent,
       ),
-      bottomNavigationBarTheme: const BottomNavigationBarThemeData(
-        backgroundColor: SolarColors.twilight,
-        selectedItemColor: SolarColors.cyan,
-        unselectedItemColor: SolarColors.secondaryText,
+      bottomNavigationBarTheme: BottomNavigationBarThemeData(
+        backgroundColor: palette.twilight,
+        selectedItemColor: palette.cyan,
+        unselectedItemColor: palette.secondaryText,
       ),
-      dividerTheme: const DividerThemeData(color: SolarColors.border),
+      dividerTheme: DividerThemeData(color: palette.border),
     );
   }
 }

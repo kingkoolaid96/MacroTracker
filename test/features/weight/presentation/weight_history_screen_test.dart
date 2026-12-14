@@ -34,6 +34,62 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
   }
 
+  testWidgets('entry card and icon follow a live palette switch', (
+    tester,
+  ) async {
+    await tester.runAsync(() async {
+      await store.saveEntry(
+        WeightEntry(
+          date: DateTime(2026, 8, 9),
+          value: 72.3,
+          unit: WeightUnit.kg,
+        ),
+      );
+    });
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    Future<void> show(bool forest) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: SolarTheme.build(forestDusk: forest),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.3)),
+            child: child!,
+          ),
+          home: WeightHistoryScreen(store: store),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    void check(SolarPalette palette) {
+      final card = tester.widget<Card>(
+        find.byKey(const ValueKey('weight-entry-2026-08-09')),
+      );
+      expect(card.color, palette.card);
+      expect(
+        (card.shape! as RoundedRectangleBorder).side.color,
+        palette.border,
+      );
+      expect(
+        tester.widget<Icon>(find.byIcon(Icons.monitor_weight_outlined)).color,
+        palette.lime,
+      );
+      expect(find.byTooltip('Edit weight'), findsOneWidget);
+      expect(find.byTooltip('Delete weight'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    }
+
+    await show(false);
+    check(SolarPalette.nighttime);
+    await show(true);
+    check(SolarPalette.forestDusk);
+  });
+
   testWidgets(
     "weight trend is presented on a rounded surface at 320px and 1.3x",
     (tester) async {

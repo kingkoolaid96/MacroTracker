@@ -28,6 +28,7 @@ class WeightHistoryChart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = SolarPalette.of(context);
     final orderedPoints = [...points]
       ..sort((a, b) {
         final byDate = a.date.compareTo(b.date);
@@ -38,29 +39,50 @@ class WeightHistoryChart extends StatelessWidget {
       key: const ValueKey('weight-trend-surface'),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: SolarColors.glassCanopy,
+        color: palette.card,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: SolarColors.softHorizon),
+        border: Border.all(color: palette.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: Theme.of(context).textTheme.titleMedium),
-          Text(unit, style: Theme.of(context).textTheme.bodySmall),
+          Text(
+            label,
+            style: Theme.of(
+              context,
+            ).textTheme.titleMedium?.copyWith(color: palette.text),
+          ),
+          Text(
+            unit,
+            style: Theme.of(
+              context,
+            ).textTheme.bodySmall?.copyWith(color: palette.text),
+          ),
           const SizedBox(height: 12),
           if (orderedPoints.isEmpty)
-            const SizedBox(
+            SizedBox(
               height: 180,
-              child: Center(child: Text('No weight history yet')),
+              child: Center(
+                child: Text(
+                  'No weight history yet',
+                  style: TextStyle(color: palette.text),
+                ),
+              ),
             )
           else
-            SizedBox(height: 180, child: LineChart(_chartData(orderedPoints))),
+            SizedBox(
+              height: 180,
+              child: LineChart(_chartData(orderedPoints, palette)),
+            ),
         ],
       ),
     );
   }
 
-  LineChartData _chartData(List<WeightHistoryPoint> orderedPoints) {
+  LineChartData _chartData(
+    List<WeightHistoryPoint> orderedPoints,
+    SolarPalette palette,
+  ) {
     final values = orderedPoints.map((point) => point.value);
     final minimum = values.reduce(math.min);
     final maximum = values.reduce(math.max);
@@ -77,11 +99,28 @@ class WeightHistoryChart extends StatelessWidget {
       maxX: math.max(orderedPoints.length - 1, 1).toDouble(),
       minY: minimum - padding,
       maxY: maximum + padding,
+      lineTouchData: LineTouchData(
+        touchTooltipData: LineTouchTooltipData(
+          getTooltipColor: (_) => palette.twilight,
+          getTooltipItems: (spots) => spots
+              .map(
+                (spot) => LineTooltipItem(
+                  spot.y.toString(),
+                  TextStyle(
+                    color: palette.text,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+              )
+              .toList(),
+        ),
+      ),
       lineBarsData: [
         LineChartBarData(
           spots: spots,
           isCurved: false,
-          color: SolarColors.orbitLime,
+          color: palette.lime,
           barWidth: 3,
           belowBarData: BarAreaData(
             show: true,
@@ -89,8 +128,8 @@ class WeightHistoryChart extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                SolarColors.leafGreen.withValues(alpha: 0.28),
-                SolarColors.leafGreen.withValues(alpha: 0.02),
+                palette.green.withValues(alpha: 0.28),
+                palette.green.withValues(alpha: 0.02),
               ],
             ),
           ),
@@ -103,7 +142,7 @@ class WeightHistoryChart extends StatelessWidget {
         show: true,
         drawVerticalLine: false,
         getDrawingHorizontalLine: (_) =>
-            FlLine(color: SolarColors.softHorizon, strokeWidth: 1),
+            FlLine(color: palette.border, strokeWidth: 1),
       ),
     );
   }

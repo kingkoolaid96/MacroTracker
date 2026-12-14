@@ -11,18 +11,20 @@ class HomeGardenSprig extends StatelessWidget {
       key: const Key('home-garden-sprig'),
       width: 30,
       height: 26,
-      child: CustomPaint(painter: _SprigPainter()),
+      child: CustomPaint(painter: _SprigPainter(SolarPalette.of(context))),
     ),
   );
 }
 
 class _SprigPainter extends CustomPainter {
+  final SolarPalette palette;
+  _SprigPainter(this.palette);
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
     canvas.scale(size.width / 30, size.height / 26);
     final stem = Paint()
-      ..color = SolarColors.leafGreen.withValues(alpha: .85)
+      ..color = palette.green.withValues(alpha: .85)
       ..style = PaintingStyle.stroke
       ..strokeWidth = 1.35
       ..strokeCap = StrokeCap.round;
@@ -44,20 +46,23 @@ class _SprigPainter extends CustomPainter {
       ..close();
     canvas.drawPath(
       leftLeaf,
-      Paint()..color = SolarColors.leafGreen.withValues(alpha: .68),
+      Paint()..color = palette.green.withValues(alpha: .68),
     );
     canvas.drawPath(
       rightLeaf,
-      Paint()..color = SolarColors.orbitLime.withValues(alpha: .85),
+      Paint()..color = palette.lime.withValues(alpha: .85),
     );
     canvas.drawCircle(
       const Offset(25, 18),
       1.4,
-      Paint()..color = SolarColors.solarGold.withValues(alpha: .9),
+      Paint()..color = palette.gold.withValues(alpha: .9),
     );
     canvas.restore();
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _SprigPainter oldDelegate) =>
+      palette.green != oldDelegate.palette.green ||
+      palette.lime != oldDelegate.palette.lime ||
+      palette.gold != oldDelegate.palette.gold;
 }

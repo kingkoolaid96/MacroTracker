@@ -174,17 +174,17 @@ class _WeightHistoryScreenState extends State<WeightHistoryScreen> {
         for (final entry in [...entries].reversed)
           Card(
             key: ValueKey('weight-entry-${_dateLabel(entry.date)}'),
-            color: SolarColors.glassCanopy,
+            color: SolarPalette.of(context).card,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(18),
-              side: const BorderSide(color: SolarColors.softHorizon),
+              side: BorderSide(color: SolarPalette.of(context).border),
             ),
             child: ListTile(
               title: Text('${entry.value} ${entry.unit.abbreviation}'),
               subtitle: Text(_dateLabel(entry.date)),
-              leading: const Icon(
+              leading: Icon(
                 Icons.monitor_weight_outlined,
-                color: SolarColors.orbitLime,
+                color: SolarPalette.of(context).lime,
               ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,

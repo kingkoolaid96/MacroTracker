@@ -26,7 +26,7 @@ class CalorieGoalRing extends StatelessWidget {
     final theme = Theme.of(context);
     final ringColor = goalKcal != null && consumedKcal > goalKcal!
         ? theme.colorScheme.error
-        : SolarColors.calories;
+        : SolarPalette.of(context).calories;
     final consumed = consumedKcal.round();
     final goal = goalKcal?.round();
     final description = goal == null
@@ -47,7 +47,11 @@ class CalorieGoalRing extends StatelessWidget {
               child: CustomPaint(
                 painter: _SemicirclePainter(
                   progress: progress,
-                  trackColor: theme.colorScheme.surfaceContainerHighest,
+                  trackColor: SolarPalette.of(context).sky,
+                  outlineColor:
+                      (theme.extension<SolarPalette>()?.mutedText ??
+                              theme.colorScheme.onSurface)
+                          .withValues(alpha: .7),
                   progressColor: ringColor,
                 ),
               ),
@@ -83,20 +87,27 @@ class CalorieGoalRing extends StatelessWidget {
 class _SemicirclePainter extends CustomPainter {
   final double progress;
   final Color trackColor;
+  final Color outlineColor;
   final Color progressColor;
 
   const _SemicirclePainter({
     required this.progress,
     required this.trackColor,
+    required this.outlineColor,
     required this.progressColor,
   });
 
   @override
   void paint(Canvas canvas, Size size) {
     final strokeWidth = 10.0;
-    final radius = math.min(size.width / 2, size.height) - strokeWidth;
-    final center = Offset(size.width / 2, size.height - strokeWidth / 2);
+    final radius = math.min(size.width / 2, size.height) - strokeWidth - 2;
+    final center = Offset(size.width / 2, size.height - (strokeWidth + 2) / 2);
     final arcRect = Rect.fromCircle(center: center, radius: radius);
+    final outline = Paint()
+      ..color = outlineColor
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth + 2
+      ..strokeCap = StrokeCap.round;
     final track = Paint()
       ..color = trackColor
       ..style = PaintingStyle.stroke
@@ -108,6 +119,7 @@ class _SemicirclePainter extends CustomPainter {
       ..strokeWidth = strokeWidth
       ..strokeCap = StrokeCap.round;
 
+    canvas.drawArc(arcRect, math.pi, math.pi, false, outline);
     canvas.drawArc(arcRect, math.pi, math.pi, false, track);
     if (progress > 0) {
       final glow = Paint()
@@ -133,5 +145,6 @@ class _SemicirclePainter extends CustomPainter {
   bool shouldRepaint(covariant _SemicirclePainter oldDelegate) =>
       progress != oldDelegate.progress ||
       trackColor != oldDelegate.trackColor ||
+      outlineColor != oldDelegate.outlineColor ||
       progressColor != oldDelegate.progressColor;
 }

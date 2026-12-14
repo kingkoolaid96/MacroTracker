@@ -23,6 +23,26 @@ void main() {
     weightStore = WeightEntryStore(weightBox);
   });
 
+  testWidgets('settings gear opens settings without an update controller', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MacroTrackerApp(
+        macroStore: macroStore,
+        weightStore: weightStore,
+        searchSources: const <FoodSearchSource>[],
+      ),
+    );
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nighttime Solarpunk'), findsOneWidget);
+    expect(find.text('Forest Dusk'), findsOneWidget);
+    expect(
+      find.text('App updates unavailable on this device.'),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('quick calories are available from manual food entry, not home', (
     tester,
   ) async {
@@ -1082,9 +1102,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.byTooltip('App updates'), findsOneWidget);
+    expect(find.byTooltip('Settings'), findsOneWidget);
     expect(gateway.checks, 1);
-    await tester.tap(find.byTooltip('App updates'));
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('App updates'));
     await tester.pumpAndSettle();
     expect(find.text('No newer release found.'), findsOneWidget);
   });

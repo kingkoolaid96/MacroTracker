@@ -12,6 +12,13 @@ import '../domain/daily_totals.dart';
 /// date components, not instants, so timezone changes cannot shift a log day.
 class LocalMacroStore {
   static const _settingsKey = 'settings';
+  static const _appearanceKey = 'appearance';
+
+  /// Unknown values are left untouched so a newer app can still read them.
+  bool loadForestDusk() => _box.get(_appearanceKey) == 'forestDusk';
+
+  Future<void> saveForestDusk(bool enabled) =>
+      _box.put(_appearanceKey, enabled ? 'forestDusk' : 'nighttimeSolarpunk');
   static const _foodsKey = 'foodEntries';
   static const _categoriesKey = 'foodCategories';
   static const _adjustmentsKey = 'calorieAdjustments';

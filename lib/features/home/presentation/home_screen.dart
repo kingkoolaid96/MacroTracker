@@ -18,6 +18,7 @@ class HomeScreen extends StatefulWidget {
   final Future<void> Function(DateTime)? onOpenFoodDiary;
   final VoidCallback? onOpenWeightHistory;
   final UpdateController? updateController;
+  final VoidCallback? onOpenSettings;
 
   const HomeScreen({
     super.key,
@@ -27,6 +28,7 @@ class HomeScreen extends StatefulWidget {
     this.onOpenFoodDiary,
     this.onOpenWeightHistory,
     this.updateController,
+    this.onOpenSettings,
   });
 
   @override
@@ -160,7 +162,16 @@ class _HomeScreenState extends State<HomeScreen> {
         ),
         actions: [
           if (widget.updateController != null)
-            AppUpdateButton(controller: widget.updateController!),
+            AppUpdateButton(
+              controller: widget.updateController!,
+              onOpenSettings: widget.onOpenSettings,
+            )
+          else
+            IconButton(
+              tooltip: 'Settings',
+              onPressed: widget.onOpenSettings,
+              icon: const Icon(Icons.settings_outlined),
+            ),
           IconButton(
             tooltip: 'Food diary',
             onPressed: widget.onOpenFoodDiary == null
@@ -183,10 +194,10 @@ class _HomeScreenState extends State<HomeScreen> {
               margin: const EdgeInsets.fromLTRB(16, 6, 16, 0),
               decoration: BoxDecoration(
                 gradient: Theme.of(context).brightness == Brightness.dark
-                    ? const LinearGradient(
+                    ? LinearGradient(
                         colors: [
-                          SolarColors.deepTwilight,
-                          SolarColors.glassCanopy,
+                          SolarPalette.of(context).twilight,
+                          SolarPalette.of(context).card,
                         ],
                       )
                     : LinearGradient(

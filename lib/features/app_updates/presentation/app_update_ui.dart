@@ -131,8 +131,13 @@ class UpdateController extends ChangeNotifier {
 
 /// Checks without interrupting startup; a visible badge marks available updates.
 class AppUpdateButton extends StatefulWidget {
-  const AppUpdateButton({super.key, required this.controller});
+  const AppUpdateButton({
+    super.key,
+    required this.controller,
+    this.onOpenSettings,
+  });
   final UpdateController controller;
+  final VoidCallback? onOpenSettings;
 
   @override
   State<AppUpdateButton> createState() => _AppUpdateButtonState();
@@ -140,6 +145,39 @@ class AppUpdateButton extends StatefulWidget {
 
 class _AppUpdateButtonState extends State<AppUpdateButton> {
   int? _announcedVersion;
+  OverlayEntry? _announcement;
+  int? _visibleVersion;
+  bool _announcementScheduled = false;
+  Animation<double>? _routeCoverAnimation;
+
+  bool get _homeReady {
+    final route = ModalRoute.of(context);
+    return route?.isCurrent == true &&
+        (route?.secondaryAnimation?.status ?? AnimationStatus.dismissed) ==
+            AnimationStatus.dismissed;
+  }
+
+  void _onCoverStatus(AnimationStatus status) {
+    if (status == AnimationStatus.dismissed && mounted) {
+      _scheduleAnnouncement();
+    }
+  }
+
+  void _removeAnnouncement() {
+    _announcement?.remove();
+    _announcement?.dispose();
+    _announcement = null;
+    _visibleVersion = null;
+  }
+
+  void _scheduleAnnouncement() {
+    if (_announcementScheduled) return;
+    _announcementScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _announcementScheduled = false;
+      if (mounted) _announce();
+    });
+  }
 
   void _checkIfNeeded() {
     final controller = widget.controller;
@@ -155,18 +193,39 @@ class _AppUpdateButtonState extends State<AppUpdateButton> {
   @override
   void initState() {
     super.initState();
-    widget.controller.addListener(_announce);
+    widget.controller.addListener(_scheduleAnnouncement);
     _checkIfNeeded();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The previous route becomes current before a pop transition finishes.
+    final animation = ModalRoute.of(context)?.secondaryAnimation;
+    if (!identical(animation, _routeCoverAnimation)) {
+      _routeCoverAnimation?.removeStatusListener(_onCoverStatus);
+      _routeCoverAnimation = animation;
+      _routeCoverAnimation?.addStatusListener(_onCoverStatus);
+    }
+    if (_homeReady) {
+      _scheduleAnnouncement();
+    } else {
+      _removeAnnouncement();
+    }
   }
 
   @override
   void didUpdateWidget(covariant AppUpdateButton oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_announce);
-      widget.controller.addListener(_announce);
-      _announcedVersion = null;
+      oldWidget.controller.removeListener(_scheduleAnnouncement);
+      if (_visibleVersion != widget.controller.available?.versionCode ||
+          _announcedVersion != _visibleVersion) {
+        _removeAnnouncement();
+      }
+      widget.controller.addListener(_scheduleAnnouncement);
       _checkIfNeeded();
+      _scheduleAnnouncement();
     }
   }
 
@@ -181,20 +240,96 @@ class _AppUpdateButtonState extends State<AppUpdateButton> {
 
   void _announce() {
     final version = widget.controller.available?.versionCode;
-    if (!mounted || version == null || version == _announcedVersion) return;
-    _announcedVersion = version;
-    if (ModalRoute.of(context)?.isCurrent != true) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: const Text('An app update is available.'),
-        action: SnackBarAction(label: 'View', onPressed: _open),
+    if (!mounted || version == null || !_homeReady) {
+      _removeAnnouncement();
+      return;
+    }
+    if (version == _announcedVersion || version == _visibleVersion) return;
+    _removeAnnouncement();
+    final controller = widget.controller;
+    _visibleVersion = version;
+    // A route-owned overlay avoids ScaffoldMessenger's shared, uncancellable
+    // queue and leaves unrelated snackbars untouched.
+    final entry = OverlayEntry(
+      builder: (context) => Positioned(
+        top: MediaQuery.paddingOf(context).top + kToolbarHeight + 8,
+        left: 16,
+        right: 16,
+        child: SafeArea(
+          top: false,
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Material(
+                color: Theme.of(context).colorScheme.inverseSurface,
+                borderRadius: BorderRadius.circular(12),
+                elevation: 6,
+                child: Semantics(
+                  liveRegion: true,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 8,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'An app update is available.',
+                            style: TextStyle(
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.onInverseSurface,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            foregroundColor: Theme.of(
+                              context,
+                            ).colorScheme.onInverseSurface,
+                          ),
+                          onPressed: () {
+                            _removeAnnouncement();
+                            _open();
+                          },
+                          child: const Text('View'),
+                        ),
+                        IconButton(
+                          tooltip: 'Dismiss update announcement',
+                          color: Theme.of(context).colorScheme.onInverseSurface,
+                          onPressed: _removeAnnouncement,
+                          icon: const Icon(Icons.close),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
+    _announcement = entry;
+    Overlay.of(context).insert(entry);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted &&
+          identical(_announcement, entry) &&
+          identical(widget.controller, controller) &&
+          controller.available?.versionCode == version &&
+          _homeReady) {
+        _announcedVersion = version;
+      }
+    });
   }
 
   @override
   void dispose() {
-    widget.controller.removeListener(_announce);
+    widget.controller.removeListener(_scheduleAnnouncement);
+    _routeCoverAnimation?.removeStatusListener(_onCoverStatus);
+    _removeAnnouncement();
     super.dispose();
   }
 
@@ -202,14 +337,18 @@ class _AppUpdateButtonState extends State<AppUpdateButton> {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: widget.controller,
     builder: (context, _) => IconButton(
-      tooltip: 'App updates',
-      onPressed: _open,
+      tooltip: widget.onOpenSettings == null ? 'App updates' : 'Settings',
+      onPressed: widget.onOpenSettings ?? _open,
       icon: Badge(
         key: widget.controller.available == null
             ? null
             : const Key('app-update-available'),
         isLabelVisible: widget.controller.available != null,
-        child: const Icon(Icons.system_update_alt),
+        child: Icon(
+          widget.onOpenSettings == null
+              ? Icons.system_update_alt
+              : Icons.settings_outlined,
+        ),
       ),
     ),
   );
@@ -261,12 +400,12 @@ class _AppUpdatesScreenState extends State<AppUpdatesScreen> {
               key: const ValueKey('update-status-surface'),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: SolarColors.glassCanopy,
+                color: SolarPalette.of(context).card,
                 borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: SolarColors.softHorizon),
+                border: Border.all(color: SolarPalette.of(context).border),
               ),
               child: DefaultTextStyle.merge(
-                style: const TextStyle(color: SolarColors.moonCream),
+                style: TextStyle(color: SolarPalette.of(context).text),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [

@@ -1,3 +1,5 @@
+import 'dart:ui' show SemanticsRole;
+
 import 'package:flutter/material.dart';
 import 'package:macro_tracker/core/theme/solar_tokens.dart';
 import 'package:macro_tracker/core/domain/app_settings.dart';
@@ -33,6 +35,7 @@ class HomeDashboard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final palette = SolarPalette.of(context);
     final orderedVisibleNutrients = nutrientOrder
         .where(visibleNutrients.contains)
         .toList();
@@ -47,13 +50,10 @@ class HomeDashboard extends StatelessWidget {
               key: const Key('home-calorie-surface'),
               decoration: BoxDecoration(
                 gradient: Theme.of(context).brightness == Brightness.dark
-                    ? const LinearGradient(
+                    ? LinearGradient(
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
-                        colors: [
-                          SolarColors.glassCanopy,
-                          SolarColors.deepTwilight,
-                        ],
+                        colors: [palette.card, palette.twilight],
                       )
                     : LinearGradient(
                         colors: [
@@ -196,6 +196,7 @@ class _NutrientMeter extends StatelessWidget {
         ? '${_format(total.knownGrams)} / ${_format(goalGrams!)} g'
         : '${_format(total.knownGrams)} g · goal not set';
     final scheme = Theme.of(context).colorScheme;
+    final palette = SolarPalette.of(context);
 
     return Card(
       margin: EdgeInsets.zero,
@@ -221,10 +222,10 @@ class _NutrientMeter extends StatelessWidget {
                 ? '${_format(total.knownGrams)}/${_format(goalGrams!)}g'
                 : amountLabel;
             final barColor = switch (nutrient) {
-              Nutrient.carbohydrates => SolarColors.carbs,
-              Nutrient.fat => SolarColors.fat,
-              Nutrient.fiber => SolarColors.fiber,
-              Nutrient.protein => SolarColors.protein,
+              Nutrient.carbohydrates => palette.carbs,
+              Nutrient.fat => palette.fat,
+              Nutrient.fiber => palette.fiber,
+              Nutrient.protein => palette.protein,
             };
 
             return Column(
@@ -257,13 +258,37 @@ class _NutrientMeter extends StatelessWidget {
                 const SizedBox(height: 5),
                 Semantics(
                   identifier: 'home-${_slug(nutrient)}-meter',
-                  label: '${_label(nutrient)}: $amountLabel',
-                  child: LinearProgressIndicator(
-                    minHeight: 6,
-                    borderRadius: BorderRadius.circular(8),
-                    value: hasGoal ? progress : 0,
-                    backgroundColor: scheme.surfaceContainerHighest,
-                    valueColor: AlwaysStoppedAnimation<Color>(barColor),
+                  label: hasGoal && hasUnknownFoods
+                      ? '${_label(nutrient)}: $amountLabel; progress based on known subtotal only'
+                      : hasUnknownFoods && !hasGoal
+                      ? '${_label(nutrient)}: $amountLabel; goal not set'
+                      : '${_label(nutrient)}: $amountLabel',
+                  value: hasGoal ? '${(progress * 100).round()}' : null,
+                  role: hasGoal ? SemanticsRole.progressBar : null,
+                  minValue: hasGoal ? '0' : null,
+                  maxValue: hasGoal ? '100' : null,
+                  excludeSemantics: true,
+                  child: Container(
+                    key: Key('home-${_slug(nutrient)}-track'),
+                    padding: const EdgeInsets.all(1),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color:
+                            (Theme.of(
+                                      context,
+                                    ).extension<SolarPalette>()?.mutedText ??
+                                    scheme.onSurface)
+                                .withValues(alpha: .7),
+                      ),
+                    ),
+                    child: LinearProgressIndicator(
+                      minHeight: 6,
+                      borderRadius: BorderRadius.circular(8),
+                      value: hasGoal ? progress : 0,
+                      backgroundColor: palette.sky,
+                      valueColor: AlwaysStoppedAnimation<Color>(barColor),
+                    ),
                   ),
                 ),
                 const SizedBox(height: 5),
