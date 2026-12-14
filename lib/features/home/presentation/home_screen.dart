@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:macro_tracker/core/theme/app_theme.dart';
 import 'package:macro_tracker/core/data/local_macro_store.dart';
 import 'package:macro_tracker/core/domain/app_settings.dart';
 import 'package:macro_tracker/core/domain/daily_totals.dart';
 import 'package:macro_tracker/features/app_updates/presentation/app_update_ui.dart';
 import 'package:macro_tracker/features/home/presentation/macro_preferences_dialog.dart';
 import 'package:macro_tracker/features/home/presentation/widgets/home_dashboard.dart';
+import 'package:macro_tracker/features/home/presentation/widgets/home_garden_sprig.dart';
 import 'package:macro_tracker/features/food_log/presentation/food_diary_screen.dart';
 
 /// Persisted, standalone home screen. Navigation callbacks leave app routing to
@@ -173,7 +175,18 @@ class _HomeScreenState extends State<HomeScreen> {
     final totals = _totals;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Home'),
+        title: const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('Home'),
+            Flexible(
+              child: Padding(
+                padding: EdgeInsets.only(left: 8),
+                child: HomeGardenSprig(),
+              ),
+            ),
+          ],
+        ),
         actions: [
           if (widget.updateController != null)
             AppUpdateButton(controller: widget.updateController!),
@@ -194,8 +207,32 @@ class _HomeScreenState extends State<HomeScreen> {
       body: SafeArea(
         child: Column(
           children: [
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 8),
+            Container(
+              key: const Key('home-date-surface'),
+              margin: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+              decoration: BoxDecoration(
+                gradient: Theme.of(context).brightness == Brightness.dark
+                    ? const LinearGradient(
+                        colors: [
+                          SolarColors.deepTwilight,
+                          SolarColors.glassCanopy,
+                        ],
+                      )
+                    : LinearGradient(
+                        colors: [
+                          Theme.of(context).colorScheme.surfaceContainerLow,
+                          Theme.of(context).colorScheme.surfaceContainerHigh,
+                        ],
+                      ),
+                borderRadius: BorderRadius.circular(
+                  SolarDecorations.radiusMedium + 2,
+                ),
+                border: Border.all(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.outlineVariant.withValues(alpha: .55),
+                ),
+              ),
               child: Row(
                 children: [
                   IconButton(

@@ -25,6 +25,12 @@ void main() {
     expect(find.text("Weight"), findsOneWidget);
     expect(find.text("kg"), findsOneWidget);
     final chart = tester.widget<LineChart>(find.byType(LineChart));
+    expect(
+      chart.data.lineBarsData.single.color,
+      isNotNull,
+      reason: "trend line needs an explicit high-contrast accent",
+    );
+    expect(chart.data.lineBarsData.single.belowBarData.show, isTrue);
     expect(chart.data.lineBarsData.single.spots.map((spot) => spot.y), [
       70,
       71.25,

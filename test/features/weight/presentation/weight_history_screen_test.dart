@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:macro_tracker/core/theme/app_theme.dart';
 import 'package:macro_tracker/features/weight/data/weight_entry_store.dart';
 import 'package:macro_tracker/features/weight/domain/weight_entry.dart';
 import 'package:macro_tracker/features/weight/presentation/weight_history_screen.dart';
@@ -32,6 +33,65 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
   }
+
+  testWidgets(
+    "weight trend is presented on a rounded surface at 320px and 1.3x",
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 700),
+              textScaler: TextScaler.linear(1.3),
+            ),
+            child: WeightHistoryScreen(store: store),
+          ),
+        ),
+      );
+      await tester.pump();
+      expect(
+        find.byKey(const ValueKey("weight-trend-surface")),
+        findsOneWidget,
+      );
+      expect(find.text("No weight history yet"), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('weight form remains usable at 320px with large text', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: SolarTheme.build(),
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 700),
+            textScaler: TextScaler.linear(1.3),
+          ),
+          child: WeightHistoryScreen(store: store),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Add weight'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('weight-entry-value')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const ValueKey('weight-entry-value')),
+      '73.2',
+    );
+    await tester.ensureVisible(find.byKey(const ValueKey('weight-entry-save')));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('shows the chart and empty state without entries', (
     tester,

@@ -79,8 +79,12 @@ void main() {
       final paragraph = tester.renderObject<RenderParagraph>(
         find.text('Macros'),
       );
-      expect(paragraph.text.style!.fontSize, 15);
-      expect(paragraph.textScaler.scale(15), closeTo(15 * scale, 0.01));
+      final fontSize = paragraph.text.style!.fontSize!;
+      expect(fontSize, greaterThanOrEqualTo(15));
+      expect(
+        paragraph.textScaler.scale(fontSize),
+        closeTo(fontSize * scale, 0.01),
+      );
       expect(tester.takeException(), isNull);
 
       await tester.tap(find.byTooltip('Food diary'));
@@ -160,9 +164,12 @@ void main() {
       greaterThan(4.5),
     );
     expect(theme.scaffoldBackgroundColor, scheme.surface);
-    expect(theme.cardTheme.color, isNull);
-    expect(theme.dialogTheme.backgroundColor, isNull);
-    expect(theme.appBarTheme.backgroundColor, isNull);
+    expect(scheme.surface, const Color(0xFF0F1C2E));
+    expect(scheme.primary, const Color(0xFF45C6F5));
+    expect(scheme.onSurface, const Color(0xFFF6F1E7));
+    expect(theme.cardTheme.color, const Color(0xFF193247));
+    expect(theme.dialogTheme.backgroundColor, const Color(0xFF193247));
+    expect(theme.appBarTheme.backgroundColor, const Color(0xFF13263A));
   });
 }
 

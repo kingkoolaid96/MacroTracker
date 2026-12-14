@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'core/data/local_macro_store.dart';
+import 'core/theme/app_theme.dart';
 import 'features/app_updates/presentation/app_update_ui.dart';
 import 'features/food_log/presentation/food_diary_screen.dart';
 import 'features/food_log/presentation/food_log_screen.dart';
@@ -29,28 +30,9 @@ class MacroTrackerApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = ColorScheme.fromSeed(
-      seedColor: const Color(0xFF426B53),
-      brightness: Brightness.dark,
-    );
-
-    final theme = ThemeData(
-      brightness: Brightness.dark,
-      colorScheme: colorScheme,
-      scaffoldBackgroundColor: colorScheme.surface,
-      useMaterial3: true,
-    );
-    final typography = theme.typography;
-
     return MaterialApp(
       title: 'MacroTracker',
-      theme: theme.copyWith(
-        typography: typography.copyWith(
-          englishLike: _largerPrincipalText(typography.englishLike),
-          dense: _largerPrincipalText(typography.dense),
-          tall: _largerPrincipalText(typography.tall),
-        ),
-      ),
+      theme: SolarTheme.build(),
       home: _HomeRoute(
         macroStore: macroStore,
         weightStore: weightStore,
@@ -61,20 +43,6 @@ class MacroTrackerApp extends StatelessWidget {
     );
   }
 }
-
-// Adjust script-specific geometry, keeping Material's colors and accessibility
-// text scaling intact for every locale.
-TextTheme _largerPrincipalText(TextTheme text) => text.copyWith(
-  bodySmall: text.bodySmall?.apply(fontSizeDelta: 1),
-  bodyMedium: text.bodyMedium?.apply(fontSizeDelta: 1),
-  bodyLarge: text.bodyLarge?.apply(fontSizeDelta: 1),
-  labelSmall: text.labelSmall?.apply(fontSizeDelta: 1),
-  labelMedium: text.labelMedium?.apply(fontSizeDelta: 1),
-  labelLarge: text.labelLarge?.apply(fontSizeDelta: 1),
-  titleSmall: text.titleSmall?.apply(fontSizeDelta: 1),
-  titleMedium: text.titleMedium?.apply(fontSizeDelta: 1),
-  titleLarge: text.titleLarge?.apply(fontSizeDelta: 1),
-);
 
 class _HomeRoute extends StatelessWidget {
   const _HomeRoute({

@@ -18,6 +18,52 @@ void main() {
     store = LocalMacroStore(box);
   });
 
+  testWidgets('macro preferences fit at 320px with large text', (tester) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(1.5)),
+          child: child!,
+        ),
+        home: HomeScreen(store: store, initialDate: DateTime(2026, 12, 2)),
+      ),
+    );
+    await tester.tap(find.byTooltip('Choose macro bars'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Customize macro bars'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'date navigation uses a rounded night surface and remains interactive',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: ThemeData.dark(),
+          home: HomeScreen(store: store, initialDate: DateTime(2026, 12, 2)),
+        ),
+      );
+      final container = tester.widget<Container>(
+        find.byKey(const Key('home-date-surface')),
+      );
+      final decoration = container.decoration! as BoxDecoration;
+      expect(decoration.gradient, isNotNull);
+      expect(decoration.borderRadius, isNotNull);
+      await tester.tap(find.byTooltip('Next day'));
+      await tester.pump();
+      expect(find.text('Thu, Dec 3'), findsOneWidget);
+    },
+  );
+
   testWidgets(
     'home checks for app updates when an update controller is supplied',
     (tester) async {

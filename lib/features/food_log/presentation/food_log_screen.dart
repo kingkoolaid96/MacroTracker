@@ -276,6 +276,14 @@ class _FoodLogScreenState extends State<FoodLogScreen> {
   );
 
   Widget _resultTile(FoodSearchResult result) => Card(
+    color: Theme.of(context).colorScheme.surfaceContainer,
+    elevation: 0,
+    margin: const EdgeInsets.symmetric(vertical: 4),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+    ),
+    clipBehavior: Clip.antiAlias,
     child: ListTile(
       title: Text(result.name),
       subtitle: Text(

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
+import 'package:macro_tracker/core/theme/app_theme.dart';
 import 'package:macro_tracker/features/app_updates/data/android_github_update_gateway.dart';
 import 'package:macro_tracker/features/app_updates/data/github_update_client.dart';
 import 'package:macro_tracker/features/app_updates/presentation/app_update_ui.dart';
@@ -56,6 +57,68 @@ void main() {
         'https://github.com/kingkoolaid96/MacroTracker/releases/download/android-update-3/MacroTracker-update-arm64.apk',
     sha256: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
     sizeBytes: 100,
+  );
+
+  testWidgets("update status has a rounded surface at narrow large text size", (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = UpdateController(_FakeGateway());
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: Size(320, 700),
+            textScaler: TextScaler.linear(1.3),
+          ),
+          child: AppUpdatesScreen(controller: controller),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey("update-status-surface")), findsOneWidget);
+    expect(find.text("No newer release found."), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'update permission recovery remains usable at 320px and large text',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 700);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final gateway = _FakeGateway()
+        ..update = update
+        ..installResult = UpdateInstallResult.permissionRequired;
+      final controller = UpdateController(gateway);
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: SolarTheme.build(),
+          home: MediaQuery(
+            data: const MediaQueryData(
+              size: Size(320, 700),
+              textScaler: TextScaler.linear(1.3),
+            ),
+            child: AppUpdatesScreen(controller: controller),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Download and install'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Open settings'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open settings'));
+      await tester.pumpAndSettle();
+      expect(gateway.settingsOpened, 1);
+      expect(tester.takeException(), isNull);
+    },
   );
 
   testWidgets('lost installer callback still permits an explicit retry', (

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:macro_tracker/core/theme/solar_tokens.dart';
 import 'package:macro_tracker/core/domain/app_settings.dart';
 import 'package:macro_tracker/core/domain/daily_totals.dart';
 
@@ -46,7 +47,31 @@ class HomeDashboard extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Center(
+            Container(
+              key: const Key('home-calorie-surface'),
+              decoration: BoxDecoration(
+                gradient: Theme.of(context).brightness == Brightness.dark
+                    ? const LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [
+                          SolarColors.glassCanopy,
+                          SolarColors.deepTwilight,
+                        ],
+                      )
+                    : LinearGradient(
+                        colors: [
+                          Theme.of(context).colorScheme.surfaceContainerLow,
+                          Theme.of(context).colorScheme.surfaceContainerHigh,
+                        ],
+                      ),
+                borderRadius: BorderRadius.circular(22),
+                border: Border.all(
+                  color: Theme.of(
+                    context,
+                  ).colorScheme.outlineVariant.withValues(alpha: .45),
+                ),
+              ),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -79,7 +104,14 @@ class HomeDashboard extends StatelessWidget {
             ),
             Row(
               children: [
-                const Expanded(child: Text('Macros')),
+                Expanded(
+                  child: Text(
+                    'Macros',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
                 IconButton(
                   key: const Key('home-macro-settings'),
                   tooltip: 'Choose macro bars',
@@ -88,25 +120,57 @@ class HomeDashboard extends StatelessWidget {
                 ),
               ],
             ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (
-                  var index = 0;
-                  index < orderedVisibleNutrients.length;
-                  index++
-                ) ...[
-                  if (index > 0) const SizedBox(width: 8),
-                  Expanded(
-                    child: _NutrientMeter(
-                      nutrient: orderedVisibleNutrients[index],
-                      total: totals.nutrient(orderedVisibleNutrients[index]),
-                      goalGrams: nutrientGoals[orderedVisibleNutrients[index]],
-                      onEditGoal: onEditNutrientGoal,
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final count = orderedVisibleNutrients.length;
+                // Reserve card padding and the edit button in addition to the
+                // actual, scaled label width. A nominal card width alone can
+                // leave too little room for the label in the header row.
+                final labelStyle = DefaultTextStyle.of(
+                  context,
+                ).style.merge(Theme.of(context).textTheme.labelMedium);
+                var widestLabel = 0.0;
+                for (final nutrient in orderedVisibleNutrients) {
+                  final painter = TextPainter(
+                    text: TextSpan(
+                      text: _shortLabel(nutrient),
+                      style: labelStyle,
                     ),
-                  ),
-                ],
-              ],
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                    locale: Localizations.maybeLocaleOf(context),
+                  )..layout();
+                  if (painter.width > widestLabel) widestLabel = painter.width;
+                  painter.dispose();
+                }
+                final desiredWidth = (widestLabel + 16 + 48).clamp(
+                  90.0,
+                  double.infinity,
+                );
+                final columns = count == 0
+                    ? 1
+                    : ((constraints.maxWidth + 8) / (desiredWidth + 8))
+                          .floor()
+                          .clamp(1, count);
+                final width =
+                    (constraints.maxWidth - 8 * (columns - 1)) / columns;
+                return Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final nutrient in orderedVisibleNutrients)
+                      SizedBox(
+                        width: width,
+                        child: _NutrientMeter(
+                          nutrient: nutrient,
+                          total: totals.nutrient(nutrient),
+                          goalGrams: nutrientGoals[nutrient],
+                          onEditGoal: onEditNutrientGoal,
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           ],
         ),
@@ -147,7 +211,10 @@ class _NutrientMeter extends StatelessWidget {
       elevation: 0,
       color: scheme.surfaceContainerLow,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: .55)),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(8),
         child: LayoutBuilder(
@@ -163,9 +230,10 @@ class _NutrientMeter extends StatelessWidget {
                 ? '${_format(total.knownGrams)}/${_format(goalGrams!)}g'
                 : amountLabel;
             final barColor = switch (nutrient) {
-              Nutrient.carbohydrates => scheme.tertiary,
-              Nutrient.fat => scheme.secondary,
-              Nutrient.fiber || Nutrient.protein => scheme.primary,
+              Nutrient.carbohydrates => SolarColors.carbs,
+              Nutrient.fat => SolarColors.fat,
+              Nutrient.fiber => SolarColors.fiber,
+              Nutrient.protein => SolarColors.protein,
             };
 
             return Column(
@@ -177,8 +245,6 @@ class _NutrientMeter extends StatelessWidget {
                     Expanded(
                       child: Text(
                         _shortLabel(nutrient),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.labelMedium,
                       ),
                     ),
@@ -202,7 +268,8 @@ class _NutrientMeter extends StatelessWidget {
                   identifier: 'home-${_slug(nutrient)}-meter',
                   label: '${_label(nutrient)}: $amountLabel',
                   child: LinearProgressIndicator(
-                    minHeight: 4,
+                    minHeight: 6,
+                    borderRadius: BorderRadius.circular(8),
                     value: hasGoal ? progress : 0,
                     backgroundColor: scheme.surfaceContainerHighest,
                     valueColor: AlwaysStoppedAnimation<Color>(barColor),
@@ -211,9 +278,6 @@ class _NutrientMeter extends StatelessWidget {
                 const SizedBox(height: 5),
                 Text(
                   displayAmount,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.fade,
                   style: Theme.of(context).textTheme.labelSmall,
                 ),
               ],

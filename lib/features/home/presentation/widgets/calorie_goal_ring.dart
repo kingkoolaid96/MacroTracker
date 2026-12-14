@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import 'package:macro_tracker/core/theme/solar_tokens.dart';
 
 /// Semicircle calorie gauge. The ring always represents calories only; nutrient
 /// targets are rendered separately as gram-based meters.
@@ -25,7 +26,7 @@ class CalorieGoalRing extends StatelessWidget {
     final theme = Theme.of(context);
     final ringColor = goalKcal != null && consumedKcal > goalKcal!
         ? theme.colorScheme.error
-        : theme.colorScheme.primary;
+        : SolarColors.calories;
     final consumed = consumedKcal.round();
     final goal = goalKcal?.round();
     final description = goal == null
@@ -108,6 +109,15 @@ class _SemicirclePainter extends CustomPainter {
       ..strokeCap = StrokeCap.round;
 
     canvas.drawArc(arcRect, math.pi, math.pi, false, track);
+    if (progress > 0) {
+      final glow = Paint()
+        ..color = progressColor.withValues(alpha: .25)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = strokeWidth + 4
+        ..strokeCap = StrokeCap.round
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 7);
+      canvas.drawArc(arcRect, math.pi, math.pi * progress, false, glow);
+    }
     if (progress > 0) {
       canvas.drawArc(
         arcRect,

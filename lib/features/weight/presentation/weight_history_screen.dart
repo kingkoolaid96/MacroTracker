@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/solar_tokens.dart';
+
 import '../data/weight_entry_store.dart';
 import '../domain/weight_entry.dart';
 import 'weight_entry_form.dart';
@@ -172,10 +174,18 @@ class _WeightHistoryScreenState extends State<WeightHistoryScreen> {
         for (final entry in [...entries].reversed)
           Card(
             key: ValueKey('weight-entry-${_dateLabel(entry.date)}'),
+            color: SolarColors.glassCanopy,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(18),
+              side: const BorderSide(color: SolarColors.softHorizon),
+            ),
             child: ListTile(
               title: Text('${entry.value} ${entry.unit.abbreviation}'),
               subtitle: Text(_dateLabel(entry.date)),
-              leading: const Icon(Icons.monitor_weight_outlined),
+              leading: const Icon(
+                Icons.monitor_weight_outlined,
+                color: SolarColors.orbitLime,
+              ),
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

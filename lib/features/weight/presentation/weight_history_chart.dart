@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter/material.dart';
 
+import '../../../core/theme/solar_tokens.dart';
+
 /// A measured value recorded on a date.
 class WeightHistoryPoint {
   final DateTime date;
@@ -32,20 +34,29 @@ class WeightHistoryChart extends StatelessWidget {
         return byDate != 0 ? byDate : a.value.compareTo(b.value);
       });
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: Theme.of(context).textTheme.titleMedium),
-        Text(unit, style: Theme.of(context).textTheme.bodySmall),
-        const SizedBox(height: 12),
-        if (orderedPoints.isEmpty)
-          const SizedBox(
-            height: 180,
-            child: Center(child: Text('No weight history yet')),
-          )
-        else
-          SizedBox(height: 180, child: LineChart(_chartData(orderedPoints))),
-      ],
+    return Container(
+      key: const ValueKey('weight-trend-surface'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: SolarColors.glassCanopy,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: SolarColors.softHorizon),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: Theme.of(context).textTheme.titleMedium),
+          Text(unit, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 12),
+          if (orderedPoints.isEmpty)
+            const SizedBox(
+              height: 180,
+              child: Center(child: Text('No weight history yet')),
+            )
+          else
+            SizedBox(height: 180, child: LineChart(_chartData(orderedPoints))),
+        ],
+      ),
     );
   }
 
@@ -70,12 +81,30 @@ class WeightHistoryChart extends StatelessWidget {
         LineChartBarData(
           spots: spots,
           isCurved: false,
+          color: SolarColors.orbitLime,
+          barWidth: 3,
+          belowBarData: BarAreaData(
+            show: true,
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                SolarColors.leafGreen.withValues(alpha: 0.28),
+                SolarColors.leafGreen.withValues(alpha: 0.02),
+              ],
+            ),
+          ),
           dotData: const FlDotData(show: true),
         ),
       ],
       titlesData: const FlTitlesData(show: false),
       borderData: FlBorderData(show: false),
-      gridData: const FlGridData(show: true),
+      gridData: FlGridData(
+        show: true,
+        drawVerticalLine: false,
+        getDrawingHorizontalLine: (_) =>
+            FlLine(color: SolarColors.softHorizon, strokeWidth: 1),
+      ),
     );
   }
 }

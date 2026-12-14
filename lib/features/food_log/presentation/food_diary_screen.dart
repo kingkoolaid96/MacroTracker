@@ -336,6 +336,14 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
   );
 
   Widget _entryTile(FoodLogEntry entry) => Card(
+    color: Theme.of(context).colorScheme.surfaceContainer,
+    elevation: 0,
+    margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+    ),
+    clipBehavior: Clip.antiAlias,
     child: ListTile(
       title: Text(entry.name),
       subtitle: Text(_nutritionSummary(entry.nutrition)),

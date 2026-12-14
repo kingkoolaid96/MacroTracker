@@ -144,93 +144,125 @@ class _FoodSourceAccessPanelState extends State<FoodSourceAccessPanel> {
         ),
         const Text('Manual entries do not need an account or API key.'),
         const SizedBox(height: 12),
-        Text('Open Food Facts', style: Theme.of(context).textTheme.titleSmall),
-        if (widget.offUsername == null)
-          const Text('Sign in to search Open Food Facts.'),
-        if (widget.offUsername == null) ...[
-          TextField(
-            controller: _username,
-            enabled: !_offBusy,
-            onChanged: (_) => setState(() {}),
-            decoration: const InputDecoration(labelText: 'Username'),
+        _section(context, [
+          Text(
+            'Open Food Facts',
+            style: Theme.of(context).textTheme.titleSmall,
           ),
+          if (widget.offUsername == null)
+            const Text('Sign in to search Open Food Facts.'),
+          if (widget.offUsername == null) ...[
+            TextField(
+              controller: _username,
+              enabled: !_offBusy,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(labelText: 'Username'),
+            ),
+            TextField(
+              controller: _password,
+              enabled: !_offBusy,
+              onChanged: (_) => setState(() {}),
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              enableIMEPersonalizedLearning: false,
+              decoration: const InputDecoration(labelText: 'Password'),
+            ),
+            TextButton(
+              onPressed:
+                  _offBusy ||
+                      _username.text.trim().isEmpty ||
+                      _password.text.isEmpty
+                  ? null
+                  : _signIn,
+              child: const Text('Sign in'),
+            ),
+          ] else ...[
+            Text('Signed in as ${widget.offUsername}'),
+            TextButton(
+              onPressed: _offBusy ? null : _signOut,
+              child: const Text('Sign out'),
+            ),
+          ],
+          if (_offBusy)
+            const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          if (_offError != null)
+            Text(
+              _offError!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ]),
+        const SizedBox(height: 12),
+        _section(context, [
+          Text(
+            'USDA FoodData Central',
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          if (widget.usdaKeyUncertain)
+            const Text('Key status uncertain; remove or replace it.')
+          else if (widget.usdaKeySet)
+            const Text('Key saved')
+          else
+            const Text('Add your personal API key to search USDA.'),
           TextField(
-            controller: _password,
-            enabled: !_offBusy,
-            onChanged: (_) => setState(() {}),
+            controller: _usdaKey,
+            enabled: !_usdaBusy,
             obscureText: true,
             autocorrect: false,
             enableSuggestions: false,
             enableIMEPersonalizedLearning: false,
-            decoration: const InputDecoration(labelText: 'Password'),
+            onChanged: (_) => setState(() {}),
+            decoration: const InputDecoration(labelText: 'USDA API key'),
           ),
-          TextButton(
-            onPressed:
-                _offBusy ||
-                    _username.text.trim().isEmpty ||
-                    _password.text.isEmpty
-                ? null
-                : _signIn,
-            child: const Text('Sign in'),
-          ),
-        ] else ...[
-          Text('Signed in as ${widget.offUsername}'),
-          TextButton(
-            onPressed: _offBusy ? null : _signOut,
-            child: const Text('Sign out'),
-          ),
-        ],
-        if (_offBusy)
-          const SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(strokeWidth: 2),
-          ),
-        if (_offError != null) Text(_offError!),
-        const SizedBox(height: 12),
-        Text(
-          'USDA FoodData Central',
-          style: Theme.of(context).textTheme.titleSmall,
-        ),
-        if (widget.usdaKeyUncertain)
-          const Text('Key status uncertain; remove or replace it.')
-        else if (widget.usdaKeySet)
-          const Text('Key saved')
-        else
-          const Text('Add your personal API key to search USDA.'),
-        TextField(
-          controller: _usdaKey,
-          enabled: !_usdaBusy,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
-          enableIMEPersonalizedLearning: false,
-          onChanged: (_) => setState(() {}),
-          decoration: const InputDecoration(labelText: 'USDA API key'),
-        ),
-        Wrap(
-          children: [
-            TextButton(
-              onPressed: _usdaBusy || _usdaKey.text.trim().isEmpty
-                  ? null
-                  : _saveKey,
-              child: const Text('Save key'),
-            ),
-            if (widget.usdaKeySet)
+          Wrap(
+            children: [
               TextButton(
-                onPressed: _usdaBusy ? null : _clearKey,
-                child: const Text('Remove key'),
+                onPressed: _usdaBusy || _usdaKey.text.trim().isEmpty
+                    ? null
+                    : _saveKey,
+                child: const Text('Save key'),
               ),
-          ],
-        ),
-        if (_usdaBusy)
-          const SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(strokeWidth: 2),
+              if (widget.usdaKeySet)
+                TextButton(
+                  onPressed: _usdaBusy ? null : _clearKey,
+                  child: const Text('Remove key'),
+                ),
+            ],
           ),
-        if (_usdaError != null) Text(_usdaError!),
+          if (_usdaBusy)
+            const SizedBox(
+              width: 20,
+              height: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            ),
+          if (_usdaError != null)
+            Text(
+              _usdaError!,
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+        ]),
       ],
     );
   }
+
+  Widget _section(BuildContext context, List<Widget> children) => Card(
+    color: Theme.of(context).colorScheme.surfaceContainer,
+    elevation: 0,
+    margin: EdgeInsets.zero,
+    shape: RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(18),
+      side: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: children,
+      ),
+    ),
+  );
 }
