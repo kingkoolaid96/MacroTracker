@@ -23,6 +23,78 @@ void main() {
     weightStore = WeightEntryStore(weightBox);
   });
 
+  for (final withUpdate in [false, true]) {
+    testWidgets(
+      'home action positions and routes at 320px with large text (update: $withUpdate)',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 700);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final controller = withUpdate
+            ? UpdateController(_AvailableUpdateGateway())
+            : null;
+        if (controller != null) addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MediaQuery(
+            data: const MediaQueryData(textScaler: TextScaler.linear(1.5)),
+            child: MacroTrackerApp(
+              macroStore: macroStore,
+              weightStore: weightStore,
+              searchSources: const <FoodSearchSource>[],
+              updateController: controller,
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final weight = find.byTooltip('Weight history');
+        final settings = find.byTooltip('Settings');
+        expect(weight, findsOneWidget);
+        expect(MediaQuery.textScalerOf(tester.element(weight)).scale(10), 15);
+        expect(settings, findsOneWidget);
+        expect(
+          tester.getCenter(weight).dx,
+          lessThan(tester.getCenter(settings).dx),
+        );
+        expect(
+          tester.getRect(weight).overlaps(tester.getRect(settings)),
+          isFalse,
+        );
+        expect(tester.getRect(settings).right, lessThanOrEqualTo(320));
+        if (withUpdate) {
+          expect(
+            find.descendant(
+              of: settings,
+              matching: find.byKey(const Key('app-update-available')),
+            ),
+            findsOneWidget,
+          );
+        } else {
+          expect(find.byKey(const Key('app-update-available')), findsNothing);
+        }
+        expect(tester.takeException(), isNull);
+        await tester.tap(weight);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('No weight entries yet. Add your first weigh-in.'),
+          findsOneWidget,
+        );
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await tester.tap(settings);
+        await tester.pumpAndSettle();
+        expect(find.text('Nighttime Solarpunk'), findsOneWidget);
+        if (!withUpdate) {
+          expect(
+            find.text('App updates unavailable on this device.'),
+            findsOneWidget,
+          );
+        }
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('settings gear opens settings without an update controller', (
     tester,
   ) async {
@@ -1371,4 +1443,14 @@ class _MemoryBox implements Box<String> {
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _AvailableUpdateGateway extends _UpdateGateway {
+  @override
+  Future<UpdateCandidate?> check() async => const UpdateCandidate(
+    versionCode: 3,
+    url: 'https://example.com/app.apk',
+    sha256: 'test',
+    sizeBytes: 123,
+  );
 }

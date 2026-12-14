@@ -165,6 +165,11 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
         actions: [
+          IconButton(
+            tooltip: 'Weight history',
+            onPressed: widget.onOpenWeightHistory,
+            icon: const Icon(Icons.monitor_weight_outlined),
+          ),
           if (widget.updateController != null)
             AppUpdateButton(
               controller: widget.updateController!,
@@ -176,11 +181,6 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: widget.onOpenSettings,
               icon: const Icon(Icons.settings_outlined),
             ),
-          IconButton(
-            tooltip: 'Weight history',
-            onPressed: widget.onOpenWeightHistory,
-            icon: const Icon(Icons.monitor_weight_outlined),
-          ),
         ],
       ),
       body: SafeArea(
