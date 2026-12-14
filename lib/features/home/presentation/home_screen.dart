@@ -51,6 +51,18 @@ class _HomeScreenState extends State<HomeScreen> {
     _adjustments = widget.store.listCalorieAdjustments();
   }
 
+  @override
+  void didUpdateWidget(covariant HomeScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.store != widget.store) {
+      _settings = widget.store.loadSettings() ?? AppSettings();
+      _foods = widget.store.listFoodEntries();
+      _adjustments = widget.store.listCalorieAdjustments();
+      _foodDeletePending = false;
+      _foodDeleteError = false;
+    }
+  }
+
   DailyTotals get _totals => DailyTotals.forDay(
     _selectedDate,
     foods: _foods,

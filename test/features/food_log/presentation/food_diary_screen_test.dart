@@ -66,7 +66,9 @@ class _CategoryDeleteBox extends _MemoryDiaryBox {
   @override
   Future<void> put(dynamic key, String value) async {
     if (delay && key == 'foodEntries') await gate.future;
-    if (failCategory && key == 'foodCategories') throw StateError('disk error');
+    if (failCategory && key == 'foodCategoriesState') {
+      throw StateError('disk error');
+    }
     items[key] = value;
   }
 }
@@ -180,14 +182,13 @@ class _DelayedDiaryBox extends _MemoryDiaryBox {
   }
 }
 
-class _FailingDiaryBox implements Box<String> {
+class _FailingDiaryBox extends _MemoryDiaryBox {
+  bool failWrites = false;
   @override
-  String? get(dynamic key, {String? defaultValue}) => defaultValue;
-  @override
-  Future<void> put(dynamic key, String value) async =>
-      throw StateError('disk error');
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  Future<void> put(dynamic key, String value) async {
+    if (failWrites) throw StateError('disk error');
+    await super.put(key, value);
+  }
 }
 
 void main() {
@@ -241,6 +242,7 @@ void main() {
       ),
     );
     await pumpDiary(tester);
+    await tester.pump();
     await tester.tap(find.byTooltip('Delete category Lunch'));
     await tester.pumpAndSettle();
     expect(find.textContaining('Lunch'), findsWidgets);
@@ -249,12 +251,20 @@ void main() {
     expect(find.textContaining('No food or nutrition'), findsOneWidget);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(store.listFoodCategories(day), hasLength(1));
+    expect(store.listFoodCategories(day).map((c) => c.name), [
+      'Lunch',
+      'Breakfast',
+      'Dinner',
+    ]);
+    await tester.pump();
     await tester.tap(find.byTooltip('Delete category Lunch'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
     await tester.pumpAndSettle();
-    expect(store.listFoodCategories(day), isEmpty);
+    expect(store.listFoodCategories(day).map((c) => c.name), [
+      'Breakfast',
+      'Dinner',
+    ]);
     expect(store.listFoodEntries().single.categoryId, isNull);
     expect(store.listFoodEntries().single.nutrition.calories, 95);
     expect(find.text('Apple'), findsOneWidget);
@@ -278,11 +288,16 @@ void main() {
         ),
       ),
     );
+    await tester.pump();
     await tester.tap(find.byTooltip('Delete category Snack'));
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
     await tester.pumpAndSettle();
-    expect(store.listFoodCategories(today), isEmpty);
+    expect(store.listFoodCategories(today).map((c) => c.name), [
+      'Breakfast',
+      'Lunch',
+      'Dinner',
+    ]);
     expect(store.listFoodCategories(tomorrow).single.id, 'tomorrow');
     expect(find.byTooltip('Delete category Uncategorized'), findsNothing);
   });
@@ -306,6 +321,7 @@ void main() {
         ),
       );
       var changes = 0;
+      await local.ensureFoodCategoriesForDay(day);
       delayed.delay = true;
       delayed.failCategory = true;
       await tester.pumpWidget(
@@ -317,6 +333,7 @@ void main() {
           ),
         ),
       );
+      await tester.pump();
       await tester.tap(find.byTooltip('Delete category Lunch'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
@@ -331,16 +348,25 @@ void main() {
       delayed.gate.complete();
       await tester.pumpAndSettle();
       expect(
-        find.text('Could not delete category. Please try again.'),
+        find.text(
+          'Foods were moved to Uncategorized, but the category remains. You can retry.',
+        ),
         findsOneWidget,
       );
       expect(changes, 1);
       expect(local.listFoodEntries().single.categoryId, isNull);
-      expect(local.listFoodCategories(day), hasLength(1));
+      expect(local.listFoodCategories(day).map((c) => c.name), [
+        'Lunch',
+        'Breakfast',
+        'Dinner',
+      ]);
       delayed.failCategory = false;
       await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
       await tester.pumpAndSettle();
-      expect(local.listFoodCategories(day), isEmpty);
+      expect(local.listFoodCategories(day).map((c) => c.name), [
+        'Breakfast',
+        'Dinner',
+      ]);
       expect(local.listFoodEntries().single.nutrition.calories, 95);
       expect(changes, 2);
     },
@@ -387,6 +413,7 @@ void main() {
             ),
           ),
         );
+        await tester.pump();
         await tester.tap(find.byTooltip('Delete category Lunch'));
         await tester.pumpAndSettle();
         delayed.delay = true;
@@ -400,7 +427,9 @@ void main() {
         expect(changes, 1);
         if (fail) {
           expect(
-            find.text('Could not delete category. Please try again.'),
+            find.text(
+              'Foods were moved to Uncategorized, but the category remains. You can retry.',
+            ),
             findsOneWidget,
           );
           delayed.failCategory = false;
@@ -412,7 +441,10 @@ void main() {
         }
         expect(find.byType(AlertDialog), findsNothing);
         expect(find.text('Diary removed'), findsOneWidget);
-        expect(local.listFoodCategories(day), isEmpty);
+        expect(local.listFoodCategories(day).map((c) => c.name), [
+          'Breakfast',
+          'Dinner',
+        ]);
         expect(local.listFoodEntries().single.nutrition.calories, 95);
         expect(tester.takeException(), isNull);
       },
@@ -448,6 +480,7 @@ void main() {
             ),
           ),
         );
+        await tester.pump();
         await tester.tap(find.byTooltip('Delete category Lunch'));
         await tester.pumpAndSettle();
         delayed.delay = true;
@@ -468,7 +501,9 @@ void main() {
         await tester.pumpAndSettle();
         if (fail) {
           expect(
-            find.text('Could not delete category. Please try again.'),
+            find.text(
+              'Foods were moved to Uncategorized, but the category remains. You can retry.',
+            ),
             findsOneWidget,
           );
           delayed.failCategory = false;
@@ -480,7 +515,10 @@ void main() {
         }
         expect(find.byType(AlertDialog), findsNothing);
         expect(find.text('Food log'), findsOneWidget);
-        expect(local.listFoodCategories(day), isEmpty);
+        expect(local.listFoodCategories(day).map((c) => c.name), [
+          'Breakfast',
+          'Dinner',
+        ]);
         expect(local.listFoodEntries().single.nutrition.calories, 95);
         expect(tester.takeException(), isNull);
       },
@@ -527,6 +565,7 @@ void main() {
             ),
           ),
         );
+        await tester.pump();
         await tester.tap(find.byTooltip('Delete category Lunch'));
         await tester.pumpAndSettle();
         delayed.delay = true;
@@ -542,7 +581,9 @@ void main() {
         expect(refreshes, 0);
         if (fail) {
           expect(
-            find.text('Could not delete category. Please try again.'),
+            find.text(
+              'Foods were moved to Uncategorized, but the category remains. You can retry.',
+            ),
             findsOneWidget,
           );
           await tester.tap(find.text('Cancel'));
@@ -587,6 +628,7 @@ void main() {
         ),
       ),
     );
+    await tester.pump();
     await tester.tap(find.byTooltip('Delete category Lunch'));
     await tester.pumpAndSettle();
     delayed.delay = true;
@@ -646,6 +688,7 @@ void main() {
             ),
           );
           expect(find.text('Status 1:meal refreshes 0'), findsOneWidget);
+          await tester.pump();
           await tester.tap(find.byTooltip('Delete category Lunch'));
           await tester.pumpAndSettle();
           box.delay = true;
@@ -673,7 +716,9 @@ void main() {
           await tester.pumpAndSettle();
           if (fail) {
             expect(
-              find.text('Could not delete category. Please try again.'),
+              find.text(
+                'Foods were moved to Uncategorized, but the category remains. You can retry.',
+              ),
               findsOneWidget,
             );
             await tester.tap(find.text('Cancel'));
@@ -681,7 +726,7 @@ void main() {
           }
           expect(find.byType(AlertDialog), findsNothing);
           expect(
-            find.text('Status ${fail ? '1' : '0'}:none refreshes 1'),
+            find.text('Status ${fail ? '3' : '2'}:none refreshes 1'),
             findsOneWidget,
           );
           expect(tester.takeException(), isNull);
@@ -722,6 +767,7 @@ void main() {
             ),
           ),
         );
+        await tester.pump();
         await tester.tap(find.byTooltip('Delete category Lunch'));
         await tester.pumpAndSettle();
         box.failCategory = fail;
@@ -734,7 +780,9 @@ void main() {
         );
         if (fail) {
           expect(
-            find.text('Could not delete category. Please try again.'),
+            find.text(
+              'Foods were moved to Uncategorized, but the category remains. You can retry.',
+            ),
             findsOneWidget,
           );
           expect(
@@ -779,6 +827,7 @@ void main() {
         home: _DiaryHarness(store: store, selectedDate: selectedDate),
       ),
     );
+    await tester.pump();
     await tester.ensureVisible(
       find.byTooltip(
         'Delete category A very long meal category name for dinner',
@@ -800,12 +849,13 @@ void main() {
   testWidgets('category save failure is visible inside the diary dialog', (
     tester,
   ) async {
+    final failingBox = _FailingDiaryBox();
+    final failingStore = LocalMacroStore(failingBox);
+    await failingStore.ensureFoodCategoriesForDay(selectedDate);
+    failingBox.failWrites = true;
     await tester.pumpWidget(
       MaterialApp(
-        home: _DiaryHarness(
-          store: LocalMacroStore(_FailingDiaryBox()),
-          selectedDate: selectedDate,
-        ),
+        home: _DiaryHarness(store: failingStore, selectedDate: selectedDate),
       ),
     );
     await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
@@ -817,7 +867,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('food-category-name')),
-      'Breakfast',
+      'Late snack',
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Create category'));
     await tester.pumpAndSettle();
@@ -932,12 +982,13 @@ void main() {
   testWidgets('diary food save reports asynchronous storage failure', (
     tester,
   ) async {
+    final failingBox = _FailingDiaryBox();
+    final failingStore = LocalMacroStore(failingBox);
+    await failingStore.ensureFoodCategoriesForDay(selectedDate);
+    failingBox.failWrites = true;
     await tester.pumpWidget(
       MaterialApp(
-        home: _DiaryHarness(
-          store: LocalMacroStore(_FailingDiaryBox()),
-          selectedDate: selectedDate,
-        ),
+        home: _DiaryHarness(store: failingStore, selectedDate: selectedDate),
       ),
     );
     await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
@@ -1084,6 +1135,7 @@ void main() {
       ),
     );
     await pumpDiary(tester);
+    await tester.pump();
     final breakfast = find.byKey(const Key('food-category-group-breakfast'));
     expect(
       find.descendant(of: breakfast, matching: find.text('Breakfast')),
@@ -1107,7 +1159,12 @@ void main() {
     expect(find.text('Uncategorized'), findsOneWidget);
     await tester.tap(find.byTooltip('Next day'));
     await tester.pumpAndSettle();
-    expect(find.text('Breakfast'), findsNothing);
+    expect(find.text('Breakfast'), findsOneWidget);
+    expect(
+      find.byKey(const Key('food-category-group-breakfast')),
+      findsNothing,
+    );
+    expect(find.text('Eggs'), findsNothing);
     expect(find.text('Pregame Snack'), findsNothing);
     await tester.tap(find.byTooltip('Previous day'));
     await tester.pumpAndSettle();

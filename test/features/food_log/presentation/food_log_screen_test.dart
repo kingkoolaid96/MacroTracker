@@ -35,19 +35,22 @@ class _DelayedCategoryBox extends _MemoryBox {
   final gate = Completer<void>();
   @override
   Future<void> put(dynamic key, String value) async {
-    if (key == 'foodCategories') await gate.future;
+    if (key == 'foodCategoriesState' && items.containsKey(key)) {
+      await gate.future;
+    }
     items[key] = value;
   }
 }
 
-class _FailingBox implements Box<String> {
+class _FailingBox extends _MemoryBox {
   @override
-  String? get(dynamic key, {String? defaultValue}) => defaultValue;
-  @override
-  Future<void> put(dynamic key, String value) async =>
-      throw StateError('storage failed');
-  @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  Future<void> put(dynamic key, String value) async {
+    if (key == 'foodCategoriesState' && !items.containsKey(key)) {
+      items[key] = value;
+      return;
+    }
+    throw StateError('storage failed');
+  }
 }
 
 class _FakeSource implements FoodSearchSource {
@@ -120,6 +123,7 @@ void main() {
     await tester.tap(find.text('Apple'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.widgetWithText(FilledButton, 'Log food'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Log food'));
     await tester.pump();
     expect(
@@ -382,7 +386,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('food-category-name')),
-      'Breakfast',
+      'Afternoon',
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Create category'));
     await tester.pumpAndSettle();
@@ -411,7 +415,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('food-category-name')),
-      'Breakfast',
+      'Afternoon',
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Create category'));
     await tester.pumpAndSettle();
@@ -438,7 +442,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('food-category-name')),
-      'Breakfast',
+      'Afternoon',
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Create category'));
     await tester.pumpAndSettle();
@@ -452,7 +456,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       pendingStore.listFoodEntries().single.categoryId,
-      pendingStore.listFoodCategories(selectedDate).single.id,
+      pendingStore
+          .listFoodCategories(selectedDate)
+          .singleWhere((c) => c.name == 'Afternoon')
+          .id,
     );
   });
 
@@ -497,7 +504,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(
         find.byKey(const Key('food-category-name')),
-        'Breakfast',
+        'Snack',
       );
       await tester.tap(find.widgetWithText(FilledButton, 'Create category'));
       await tester.pumpAndSettle();
@@ -537,6 +544,7 @@ void main() {
     await tester.tap(find.text('Pregame Snack').last);
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.widgetWithText(FilledButton, 'Log food'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Log food'));
     await tester.pumpAndSettle();
     expect(store.listFoodEntries().single.categoryId, 'snack');
@@ -561,7 +569,9 @@ void main() {
     await tester.ensureVisible(find.widgetWithText(FilledButton, 'Add food'));
     await tester.tap(find.widgetWithText(FilledButton, 'Add food'));
     await tester.pumpAndSettle();
-    final category = store.listFoodCategories(selectedDate).single;
+    final category = store
+        .listFoodCategories(selectedDate)
+        .singleWhere((c) => c.name == 'Blood Sugar bump');
     expect(category.name, 'Blood Sugar bump');
     expect(store.listFoodEntries().single.categoryId, category.id);
     expect(store.listFoodCategories(DateTime(2026, 3, 15)), isEmpty);
@@ -597,6 +607,8 @@ void main() {
     await tester.tap(find.text('Rolled oats'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const Key('food-amount')), '50');
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Log food'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Log food'));
     await tester.pumpAndSettle();
 

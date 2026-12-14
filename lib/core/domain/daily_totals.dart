@@ -39,6 +39,31 @@ class FoodCategory {
   });
 }
 
+/// The amount and unit actually logged, without implied conversions.
+/// Nutrition on the entry remains authoritative; gramsPerUnit is optional
+/// provenance only and must not be inferred from the unit label.
+class FoodServingSnapshot {
+  final double amount;
+  final String unit;
+  final double? gramsPerUnit;
+  final String? sourceLabel;
+
+  FoodServingSnapshot({
+    required this.amount,
+    required this.unit,
+    this.gramsPerUnit,
+    this.sourceLabel,
+  }) {
+    if (!amount.isFinite ||
+        amount <= 0 ||
+        unit.trim().isEmpty ||
+        (gramsPerUnit != null &&
+            (!gramsPerUnit!.isFinite || gramsPerUnit! <= 0))) {
+      throw ArgumentError('Invalid food serving snapshot');
+    }
+  }
+}
+
 /// A food portion already logged for a calendar day.
 class FoodLogEntry {
   final String id;
@@ -46,6 +71,7 @@ class FoodLogEntry {
   final String name;
   final NutritionValues nutrition;
   final String? categoryId;
+  final FoodServingSnapshot? serving;
 
   const FoodLogEntry({
     required this.id,
@@ -53,6 +79,7 @@ class FoodLogEntry {
     required this.name,
     required this.nutrition,
     this.categoryId,
+    this.serving,
   });
 }
 

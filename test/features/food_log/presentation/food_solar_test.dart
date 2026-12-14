@@ -72,7 +72,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(
       find.byKey(const Key('food-category-name')),
-      'Lunch',
+      'Evening snack',
     );
     await tester.tap(find.widgetWithText(FilledButton, 'Create category'));
     await tester.pumpAndSettle();
@@ -84,7 +84,10 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(
       store.listFoodEntries().single.categoryId,
-      store.listFoodCategories(DateTime(2026, 3, 14)).single.id,
+      store
+          .listFoodCategories(DateTime(2026, 3, 14))
+          .singleWhere((c) => c.name == 'Evening snack')
+          .id,
     );
   });
   testWidgets('search result has rounded surface and remains selectable', (

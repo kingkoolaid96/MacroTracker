@@ -134,6 +134,16 @@ void main() {
       expect(find.text('Oats test'), findsOneWidget);
       await tester.tap(find.text('Oats test'));
       await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<FilledButton>(find.widgetWithText(FilledButton, 'Log food'))
+            .onPressed,
+        isNull,
+      );
+      await tester.tap(find.byKey(const Key('food-basis')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Nutrition values per 100 g').last);
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.widgetWithText(FilledButton, 'Log food'));
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Log food'));

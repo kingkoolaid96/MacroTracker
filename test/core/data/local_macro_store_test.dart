@@ -56,7 +56,7 @@ void main() {
         jsonEncode([
           {'id': 'target', 'date': '2026-04-05', 'name': 'Target', 'extra': 42},
           {'id': 'other', 'date': '2026-04-05', 'name': 'Other', 'extra': 43},
-          {'id': 'target', 'date': '2026-04-06', 'name': 'Next'},
+          {'id': 'next-target', 'date': '2026-04-06', 'name': 'Next'},
         ]),
       );
       final records = [
@@ -86,7 +86,7 @@ void main() {
           'id': 'c',
           'date': '2026-04-06',
           'name': 'C',
-          'categoryId': 'target',
+          'categoryId': 'next-target',
           'nutrition': {'calories': 200},
         },
         {
@@ -128,9 +128,16 @@ void main() {
       expected[0]['categoryId'] = null;
       expect(jsonDecode(box.get('foodEntries')!), expected);
       expect(reopened.listFoodCategories(day).map((c) => c.id), ['other']);
-      expect(reopened.listFoodCategories(next).map((c) => c.id), ['target']);
+      expect(reopened.listFoodCategories(next).map((c) => c.id), [
+        'next-target',
+      ]);
       expect(
         (jsonDecode(box.get('foodCategories')!) as List).first['extra'],
+        42, // Legacy backup is never modified.
+      );
+      expect(
+        (jsonDecode(box.get('foodCategoriesState')!)['records'] as List)
+            .first['extra'],
         43,
       );
     },
@@ -245,7 +252,7 @@ void main() {
     await box.put('foodCategories', original);
     await expectLater(
       store.deleteFoodCategory(day, 'duplicate'),
-      throwsStateError,
+      throwsFormatException,
     );
     expect(box.get('foodCategories'), original);
     expect(box.get('foodEntries'), isNull);

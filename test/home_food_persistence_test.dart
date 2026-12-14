@@ -60,11 +60,20 @@ void main() {
         }
       }
 
-      await tester.pumpWidget(app());
+      await tester.runAsync(() async {
+        await tester.pumpWidget(app());
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await tester.pump();
+      });
       await tester.pumpAndSettle();
       expect(find.byTooltip('Food diary'), findsNothing);
       expect(find.text('300 kcal'), findsOneWidget);
-      await tester.tap(find.byTooltip('Previous day'));
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('Previous day'));
+        await tester.pump();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await tester.pump();
+      });
       await tester.pumpAndSettle();
       await tester.ensureVisible(find.byKey(const Key('home-food-log-add')));
       await tester.tap(find.byKey(const Key('home-food-log-add')));
@@ -159,10 +168,19 @@ void main() {
             .calories,
         300,
       );
-      expect(store.listFoodCategories(day).map((c) => c.id), ['a']);
+      expect(store.listFoodCategories(day).map((c) => c.name), [
+        'Breakfast',
+        'Lunch',
+      ]);
+      expect(store.listFoodCategories(day).first.id, 'a');
       await tester.pumpWidget(app());
       await tester.pumpAndSettle();
-      await tester.tap(find.byTooltip('Previous day'));
+      await tester.runAsync(() async {
+        await tester.tap(find.byTooltip('Previous day'));
+        await tester.pump();
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await tester.pump();
+      });
       await tester.pumpAndSettle();
       expect(find.text('125 kcal'), findsOneWidget);
       await tester.ensureVisible(find.text('Oatmeal'));
@@ -171,4 +189,74 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+  testWidgets('deleted defaults stay deleted after real Hive reopen', (
+    tester,
+  ) async {
+    var store = LocalMacroStore(box);
+    final now = DateTime.now();
+    final day = DateTime(now.year, now.month, now.day);
+    await tester.runAsync(() async {
+      await store.ensureFoodCategoriesForDay(day);
+      final breakfast = store.listFoodCategories(day).first;
+      await store.addFoodEntry(
+        FoodLogEntry(
+          id: 'persisted',
+          date: day,
+          name: 'Oats',
+          categoryId: breakfast.id,
+          nutrition: const NutritionValues(calories: 125),
+        ),
+      );
+    });
+    Widget app() => MacroTrackerApp(
+      macroStore: store,
+      weightStore: WeightEntryStore(weights),
+      searchSources: const [],
+    );
+    await tester.runAsync(() async {
+      await tester.pumpWidget(app());
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+    for (final name in ['Breakfast', 'Lunch', 'Dinner']) {
+      await tester.ensureVisible(find.byTooltip('Delete category $name'));
+      await tester.tap(find.byTooltip('Delete category $name'));
+      await tester.pumpAndSettle();
+      await tester.runAsync(() async {
+        await tester.tap(find.widgetWithText(FilledButton, 'Delete category'));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await tester.pumpAndSettle();
+      for (
+        var i = 0;
+        i < 5 && find.byType(AlertDialog).evaluate().isNotEmpty;
+        i++
+      ) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pumpAndSettle();
+      }
+      expect(find.byType(AlertDialog), findsNothing);
+      expect(store.listFoodCategories(day).any((c) => c.name == name), isFalse);
+    }
+    expect(store.listFoodCategories(day), isEmpty);
+    expect(store.listFoodEntries().single.categoryId, isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.runAsync(() async {
+      await box.close();
+      box = await Hive.openBox<String>('nutrition');
+      store = LocalMacroStore(box);
+    });
+    expect(store.listFoodCategories(day), isEmpty);
+    expect(store.listFoodEntries().single.nutrition.calories, 125);
+    await tester.runAsync(() async {
+      await tester.pumpWidget(app());
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    });
+    await tester.pumpAndSettle();
+    expect(store.listFoodCategories(day), isEmpty);
+    expect(find.text('Oats'), findsOneWidget);
+    expect(find.text('Uncategorized'), findsOneWidget);
+  });
 }

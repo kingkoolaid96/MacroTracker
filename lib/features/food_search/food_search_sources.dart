@@ -4,7 +4,14 @@ import 'package:http/http.dart' as http;
 
 const _foodRequestTimeout = Duration(seconds: 15);
 
-/// A food result with nutrient values normalized to 100 g.
+/// Dimension of the 100-unit reference for normalized nutrient values.
+enum FoodNutritionBasis { per100g, per100ml, unknown }
+
+/// Nutrient values are normalized to 100 units of [nutritionBasis].
+///
+/// The legacy Per100g names are retained for compatibility. Values are per
+/// 100 mL if the basis is per100ml, and have an unknown dimension if unknown.
+/// Do not scale unknown values until the user selects the reference dimension.
 class FoodSearchResult {
   const FoodSearchResult({
     required this.source,
@@ -12,6 +19,7 @@ class FoodSearchResult {
     required this.name,
     this.brand,
     this.servingBasis,
+    this.nutritionBasis = FoodNutritionBasis.per100g,
     this.caloriesKcalPer100g,
     this.proteinGramsPer100g,
     this.fatGramsPer100g,
@@ -24,6 +32,7 @@ class FoodSearchResult {
   final String name;
   final String? brand;
   final String? servingBasis;
+  final FoodNutritionBasis nutritionBasis;
   final double? caloriesKcalPer100g;
   final double? proteinGramsPer100g;
   final double? fatGramsPer100g;
@@ -154,6 +163,9 @@ class OpenFoodFactsFoodSearchSource implements FoodSearchSource {
         (energyKj == null ? null : energyKj / 4.184);
     return FoodSearchResult(
       source: 'open_food_facts',
+      // OFF's legacy _100g fields can instead be per 100 mL. Neither the
+      // package entry's nutrition_data_per nor serving size resolves that.
+      nutritionBasis: FoodNutritionBasis.unknown,
       id: id,
       name: name,
       brand: _text(product['brands']),

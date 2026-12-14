@@ -455,7 +455,6 @@ void main() {
           nutrition: const NutritionValues(calories: 100, proteinG: 7),
         ),
       );
-      final before = Map<dynamic, String>.of(box._values);
       box.delay = true;
       await tester.pumpWidget(
         MacroTrackerApp(
@@ -473,6 +472,7 @@ void main() {
         find.byKey(const Key('quick-calories-field')),
         '75',
       );
+      final before = Map<dynamic, String>.of(box._values);
       final add = find.widgetWithText(FilledButton, 'Add');
       await tester.tap(add);
       await tester.tap(add);
@@ -557,8 +557,20 @@ void main() {
     );
     expect(
       tester
-          .widget<SegmentedButton<int>>(find.byType(SegmentedButton<int>))
-          .onSelectionChanged,
+          .widget<ChoiceChip>(find.byKey(const Key('source-manual')))
+          .onSelected,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'Search foods'))
+          .onSelected,
+      isNull,
+    );
+    expect(
+      tester
+          .widget<ChoiceChip>(find.byKey(const Key('source-local')))
+          .onSelected,
       isNull,
     );
     box.gate.complete();
@@ -570,6 +582,13 @@ void main() {
     expect(find.text('75 kcal'), findsOneWidget);
     expect(box.writes, 1);
     expect(store.listFoodEntries(), hasLength(1));
+    final saved = store.listFoodEntries().single;
+    final now = DateTime.now();
+    expect(saved.date, DateTime(now.year, now.month, now.day));
+    expect(saved.name, 'Added calories');
+    expect(saved.categoryId, isNull);
+    expect(saved.nutrition.calories, 75);
+    expect(saved.nutrition.proteinG, isNull);
   });
 
   testWidgets(
@@ -820,7 +839,6 @@ void main() {
       await store.addFoodCategory(
         FoodCategory(id: 'b', date: day, name: 'Search group'),
       );
-      final before = Map<dynamic, String>.of(box._values);
       box.delay = true;
       await tester.pumpWidget(
         MacroTrackerApp(
@@ -868,6 +886,9 @@ void main() {
       await tester.tap(find.text('Search group').last);
       await tester.pumpAndSettle();
       final save = find.widgetWithText(FilledButton, 'Log food');
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      final before = Map<dynamic, String>.of(box._values);
       await tester.tap(save);
       await tester.tap(save);
       await tester.pump();
@@ -961,6 +982,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Fixture apple'));
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Log food'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Log food'));
     await tester.pumpAndSettle();
     expect(find.text('Food added.'), findsOneWidget);
@@ -979,6 +1002,9 @@ void main() {
       '220',
     );
     expect(macroStore.listFoodEntries(), hasLength(1));
+    final saved = macroStore.listFoodEntries().single;
+    expect(saved.name, 'Fixture apple');
+    expect(saved.nutrition.calories, 50);
     await tester.tap(find.text('Search foods'));
     await tester.pumpAndSettle();
     await tester.enterText(
@@ -1021,6 +1047,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Search group').last);
     await tester.pumpAndSettle();
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Log food'));
+    await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Log food'));
     await tester.pumpAndSettle();
     expect(find.text('Home'), findsOneWidget);
@@ -1028,6 +1056,8 @@ void main() {
     final entry = macroStore.listFoodEntries().single;
     expect(entry.date, day);
     expect(entry.categoryId, 'b');
+    expect(entry.name, 'Fixture apple');
+    expect(entry.nutrition.calories, 50);
   });
 
   testWidgets('Android back from search restores the hidden quick draft', (
@@ -1150,12 +1180,25 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('Calories (kcal)'), findsWidgets);
     await tester.enterText(find.byKey(const Key('quick-calories-field')), '75');
-    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Add'));
+    await tester.scrollUntilVisible(
+      find.widgetWithText(FilledButton, 'Add'),
+      100,
+      scrollable: find
+          .ancestor(
+            of: find.byKey(const Key('quick-calories-field')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.widgetWithText(FilledButton, 'Add'));
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
     expect(macroStore.listFoodEntries(), hasLength(1));
+    final entry = macroStore.listFoodEntries().single;
+    expect(entry.name, 'Added calories');
+    expect(entry.nutrition.calories, 75);
+    expect(entry.nutrition.proteinG, isNull);
     semantics.dispose();
   });
 
@@ -1213,7 +1256,10 @@ void main() {
       await tester.enterText(find.byKey(const Key('calories-field')), '100');
       await tester.tap(find.widgetWithText(FilledButton, 'Add food'));
       await tester.pumpAndSettle();
-      final category = macroStore.listFoodCategories(DateTime.now()).single;
+      final category = macroStore
+          .listFoodCategories(DateTime.now())
+          .singleWhere((category) => category.name == 'Pregame Snack');
+      expect(macroStore.listFoodEntries().single.categoryId, category.id);
       final group = find.byKey(Key('food-category-group-${category.id}'));
       await tester.ensureVisible(group);
       expect(
