@@ -1,5 +1,7 @@
 # MacroTracker
 
+> **Development is currently paused.**
+
 MacroTracker is a local-first Flutter nutrition tracker built around personal calorie and nutrient goals, a compact dashboard, and an editable daily food log.
 
 ## Current features
@@ -10,7 +12,7 @@ MacroTracker is a local-first Flutter nutrition tracker built around personal ca
 - Calorie-only additions logged as editable and removable food entries, without inventing macro values.
 - Dated weight entries and weight history.
 
-The project is in active development. Android is the intended app target; the web build is currently useful as a preview, not a finished release.
+Android is the intended app target; the web build is currently useful as a preview, not a finished release.
 
 ## Food sources
 
