@@ -305,7 +305,13 @@ class _ManualFoodLogFormState extends State<ManualFoodLogForm>
                     widget.categorySelector!,
                     const SizedBox(height: 12),
                   ],
-                  KeyedSubtree(
+                  // Floating labels paint above their field's layout bounds.
+                  // Include that space in each reveal target so scrolling to
+                  // its top doesn't clip the label or overlap the prior field.
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top: MediaQuery.textScalerOf(context).scale(8),
+                    ),
                     key: _nameField,
                     child: TextFormField(
                       key: const Key('food-name-field'),
@@ -320,7 +326,10 @@ class _ManualFoodLogFormState extends State<ManualFoodLogForm>
                       validator: _requiredName,
                     ),
                   ),
-                  KeyedSubtree(
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top: MediaQuery.textScalerOf(context).scale(8),
+                    ),
                     key: _caloriesField,
                     child: TextFormField(
                       key: const Key('calories-field'),
@@ -340,7 +349,10 @@ class _ManualFoodLogFormState extends State<ManualFoodLogForm>
                           : _optionalNumber,
                     ),
                   ),
-                  KeyedSubtree(
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top: MediaQuery.textScalerOf(context).scale(8),
+                    ),
                     key: _fiberField,
                     child: TextFormField(
                       key: const Key('fiber-field'),
@@ -358,7 +370,10 @@ class _ManualFoodLogFormState extends State<ManualFoodLogForm>
                       validator: _optionalNumber,
                     ),
                   ),
-                  KeyedSubtree(
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top: MediaQuery.textScalerOf(context).scale(8),
+                    ),
                     key: _proteinField,
                     child: TextFormField(
                       key: const Key('protein-field'),
@@ -376,7 +391,10 @@ class _ManualFoodLogFormState extends State<ManualFoodLogForm>
                       validator: _optionalNumber,
                     ),
                   ),
-                  KeyedSubtree(
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top: MediaQuery.textScalerOf(context).scale(8),
+                    ),
                     key: _fatField,
                     child: TextFormField(
                       key: const Key('fat-field'),
@@ -394,7 +412,10 @@ class _ManualFoodLogFormState extends State<ManualFoodLogForm>
                       validator: _optionalNumber,
                     ),
                   ),
-                  KeyedSubtree(
+                  Padding(
+                    padding: EdgeInsets.only(
+                      top: MediaQuery.textScalerOf(context).scale(8),
+                    ),
                     key: _carbohydratesField,
                     child: TextFormField(
                       key: const Key('carbohydrates-field'),

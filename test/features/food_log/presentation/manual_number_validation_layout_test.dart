@@ -146,6 +146,107 @@ void _expectErrorVisible(WidgetTester tester, Finder field) {
   expect(tester.takeException(), isNull);
 }
 
+void _expectCaloriesVisible(WidgetTester tester, Finder field) {
+  final label = find.descendant(of: field, matching: find.text('Calories'));
+  expect(label, findsOneWidget);
+  final paragraph = tester.renderObject<RenderParagraph>(label);
+  final editable = tester
+      .state<EditableTextState>(
+        find.descendant(of: field, matching: find.byType(EditableText)),
+      )
+      .renderEditable;
+  expect(paragraph.didExceedMaxLines, isFalse);
+  for (final index in [0, 7]) {
+    expect(
+      paragraph.getBoxesForSelection(
+        TextSelection(baseOffset: index, extentOffset: index + 1),
+      ),
+      isNotEmpty,
+    );
+  }
+  final labelBoxes = paragraph.getBoxesForSelection(
+    const TextSelection(baseOffset: 0, extentOffset: 8),
+  );
+  final valueBoxes = editable.getBoxesForSelection(
+    const TextSelection(baseOffset: 0, extentOffset: 5),
+  );
+  expect(labelBoxes, isNotEmpty);
+  expect(valueBoxes, isNotEmpty);
+  final viewport = tester.getRect(
+    find
+        .ancestor(of: field, matching: find.byType(SingleChildScrollView))
+        .first,
+  );
+  final footer = tester.getRect(find.widgetWithText(FilledButton, 'Add food'));
+  for (final pair in [
+    (paragraph as RenderBox, labelBoxes),
+    (editable as RenderBox, valueBoxes),
+  ]) {
+    final object = pair.$1;
+    final rects = pair.$2
+        .map(
+          (box) => MatrixUtils.transformRect(
+            object.getTransformTo(null),
+            box.toRect(),
+          ),
+        )
+        .toList();
+    for (final rect in rects) {
+      expect(
+        rect.top,
+        greaterThanOrEqualTo(viewport.top),
+        reason: 'glyph $rect clipped by viewport $viewport',
+      );
+      expect(rect.bottom, lessThanOrEqualTo(viewport.bottom));
+      expect(rect.bottom, lessThanOrEqualTo(footer.top));
+      expect(rect.bottom, lessThanOrEqualTo(450));
+    }
+    RenderObject child = object;
+    RenderObject? ancestor = child.parent;
+    while (ancestor != null) {
+      final clip = ancestor.describeApproximatePaintClip(child);
+      if (clip != null && ancestor is RenderBox) {
+        final global = MatrixUtils.transformRect(
+          ancestor.getTransformTo(null),
+          clip,
+        ).inflate(0.01);
+        for (final rect in rects) {
+          expect(
+            global.contains(rect.topLeft),
+            isTrue,
+            reason: 'clipped by $ancestor',
+          );
+          expect(
+            global.contains(rect.bottomRight),
+            isTrue,
+            reason: 'clipped by $ancestor',
+          );
+        }
+      }
+      child = ancestor;
+      ancestor = child.parent;
+    }
+  }
+  final labelRect = MatrixUtils.transformRect(
+    paragraph.getTransformTo(null),
+    labelBoxes.first.toRect(),
+  );
+  expect(
+    labelRect.top,
+    greaterThanOrEqualTo(
+      tester.getRect(find.byKey(const Key('food-name-field'))).bottom,
+    ),
+  );
+  _expectErrorVisible(tester, field);
+  final error = tester.getRect(
+    find.descendant(of: field, matching: find.text('Use a whole number')),
+  );
+  expect(
+    error.bottom,
+    lessThanOrEqualTo(tester.getRect(find.byKey(const Key('fiber-field'))).top),
+  );
+}
+
 void main() {
   setUpAll(() async {
     var dir = File(Platform.resolvedExecutable).parent;
@@ -355,17 +456,47 @@ void main() {
           await tester.pumpAndSettle();
           expect(store.listFoodEntries(), isEmpty);
           _expectErrorVisible(tester, invalid);
+          if (scale == 2 && scenario == 'calories') {
+            _expectCaloriesVisible(tester, calories);
+            // Repeat while focused; a new validation transition must not hide it.
+            await tester.tap(find.text('Add food'));
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 100));
+            await tester.pumpAndSettle();
+            _expectCaloriesVisible(tester, calories);
+          }
           if (scenario == 'multiple') {
             expect(find.text('Use a whole number'), findsNWidgets(2));
           }
           // A closing and reopening keyboard must not lose or obscure the error.
+          tester.testTextInput.hide();
           tester.view.viewInsets = FakeViewPadding.zero;
           await tester.pump();
           await tester.pumpAndSettle();
+          await tester.showKeyboard(invalid);
+          // Model the keyboard animating in, rather than a single settled inset.
+          tester.view.viewInsets = const FakeViewPadding(bottom: 90);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 100));
           tester.view.viewInsets = const FakeViewPadding(bottom: 190);
           await tester.pump();
           await tester.pumpAndSettle();
           _expectErrorVisible(tester, invalid);
+          expect(
+            tester
+                .widget<EditableText>(
+                  find.descendant(
+                    of: invalid,
+                    matching: find.byType(EditableText),
+                  ),
+                )
+                .focusNode
+                .hasPrimaryFocus,
+            isTrue,
+          );
+          if (scale == 2 && scenario == 'calories') {
+            _expectCaloriesVisible(tester, calories);
+          }
           await tester.ensureVisible(calories);
           await tester.enterText(calories, '187');
           if (scenario != 'calories') {

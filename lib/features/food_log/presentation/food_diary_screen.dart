@@ -740,108 +740,79 @@ class _FoodDiaryScreenState extends State<FoodDiaryScreen> {
             );
             final actions = <Widget>[
               if (category != null) ...[
-                LongPressDraggable<String>(
-                  data: id,
-                  maxSimultaneousDrags:
-                      _reorderBlocked ||
-                          _deleting ||
-                          _foodDeleteUncertain ||
-                          _categoryLoading ||
-                          _categoryError != null
-                      ? 0
-                      : 1,
-                  onDragStarted: () => _startCategoryDrag(id),
-                  onDragUpdate: (details) =>
-                      _dragPointer = details.globalPosition,
-                  onDragEnd: (_) => _cancelCategoryDrag(),
-                  feedback: Material(
-                    elevation: 4,
-                    borderRadius: BorderRadius.circular(8),
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 200),
-                      child: Padding(
-                        padding: const EdgeInsets.all(12),
-                        child: Text(name),
+                Semantics(
+                  label: 'Reorder $name',
+                  customSemanticsActions: blocked
+                      ? null
+                      : {
+                          if (index! > 0)
+                            CustomSemanticsAction(label: 'Move $name up'): () {
+                              if (_selectedDate == day &&
+                                  !_reorderBlocked &&
+                                  !_deleting &&
+                                  !_foodDeleteUncertain &&
+                                  !_categoryLoading &&
+                                  _categoryError == null &&
+                                  _sameOrder(
+                                    expectedIds,
+                                    _categories.map((c) => c.id).toList(),
+                                  )) {
+                                _moveCategory(index, index - 1);
+                              }
+                            },
+                          if (index < count! - 1)
+                            CustomSemanticsAction(
+                              label: 'Move $name down',
+                            ): () {
+                              if (_selectedDate == day &&
+                                  !_reorderBlocked &&
+                                  !_deleting &&
+                                  !_foodDeleteUncertain &&
+                                  !_categoryLoading &&
+                                  _categoryError == null &&
+                                  _sameOrder(
+                                    expectedIds,
+                                    _categories.map((c) => c.id).toList(),
+                                  )) {
+                                _moveCategory(index, index + 1);
+                              }
+                            },
+                        },
+                  child: LongPressDraggable<String>(
+                    data: id,
+                    maxSimultaneousDrags:
+                        _reorderBlocked ||
+                            _deleting ||
+                            _foodDeleteUncertain ||
+                            _categoryLoading ||
+                            _categoryError != null
+                        ? 0
+                        : 1,
+                    onDragStarted: () => _startCategoryDrag(id),
+                    onDragUpdate: (details) =>
+                        _dragPointer = details.globalPosition,
+                    onDragEnd: (_) => _cancelCategoryDrag(),
+                    feedback: Material(
+                      elevation: 4,
+                      borderRadius: BorderRadius.circular(8),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: 200),
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(name),
+                        ),
                       ),
                     ),
-                  ),
-                  child: Tooltip(
-                    message: 'Drag to reorder $name',
-                    triggerMode: TooltipTriggerMode.manual,
-                    child: const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: Icon(Icons.drag_handle),
+                    child: Tooltip(
+                      message: 'Drag to reorder $name',
+                      triggerMode: TooltipTriggerMode.manual,
+                      child: const Padding(
+                        padding: EdgeInsets.all(12),
+                        child: Icon(Icons.drag_handle),
+                      ),
                     ),
                   ),
                 ),
-                if (compact)
-                  PopupMenuButton<int>(
-                    tooltip: 'Move category $name',
-                    style: IconButton.styleFrom(
-                      minimumSize: const Size(48, 48),
-                      tapTargetSize: MaterialTapTargetSize.padded,
-                    ),
-                    enabled: !blocked,
-                    icon: const Icon(Icons.more_vert),
-                    onSelected: (direction) {
-                      if (_selectedDate != day ||
-                          blocked ||
-                          _reorderBlocked ||
-                          !_sameOrder(
-                            expectedIds,
-                            _categories.map((c) => c.id).toList(),
-                          )) {
-                        return;
-                      }
-                      final current = _categories.indexWhere((c) => c.id == id);
-                      final target = current + direction;
-                      if (current >= 0 &&
-                          target >= 0 &&
-                          target < _categories.length) {
-                        _moveCategory(current, target);
-                      }
-                    },
-                    itemBuilder: (context) => [
-                      PopupMenuItem(
-                        value: -1,
-                        enabled: index != 0,
-                        child: Text('Move $name up'),
-                      ),
-                      PopupMenuItem(
-                        value: 1,
-                        enabled: index != count! - 1,
-                        child: Text('Move $name down'),
-                      ),
-                    ],
-                  )
-                else ...[
-                  IconButton(
-                    tooltip: 'Move $name up',
-                    onPressed:
-                        index == 0 ||
-                            _reorderBlocked ||
-                            _deleting ||
-                            _foodDeleteUncertain ||
-                            _categoryLoading ||
-                            _categoryError != null
-                        ? null
-                        : () => _moveCategory(index!, index - 1),
-                    icon: const Icon(Icons.arrow_upward),
-                  ),
-                  IconButton(
-                    tooltip: 'Move $name down',
-                    onPressed:
-                        index == count! - 1 ||
-                            _reorderBlocked ||
-                            _deleting ||
-                            _foodDeleteUncertain ||
-                            _categoryLoading ||
-                            _categoryError != null
-                        ? null
-                        : () => _moveCategory(index!, index + 1),
-                    icon: const Icon(Icons.arrow_downward),
-                  ),
-                ],
                 IconButton(
                   key: Key('rename-category-$id'),
                   style: IconButton.styleFrom(

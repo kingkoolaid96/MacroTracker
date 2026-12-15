@@ -109,6 +109,27 @@ class _UncertainBox extends _Box {
   }
 }
 
+Future<void> moveCategory(
+  WidgetTester tester,
+  String name,
+  String direction, {
+  Finder? scope,
+}) async {
+  final semantics = find.byWidgetPredicate(
+    (w) => w is Semantics && w.properties.label == 'Reorder $name',
+  );
+  final target = scope == null
+      ? semantics
+      : find.descendant(of: scope, matching: semantics);
+  await tester.ensureVisible(target);
+  final node = tester.widget<Semantics>(target);
+  final entry = node.properties.customSemanticsActions!.entries.singleWhere(
+    (e) => e.key.label == 'Move $name $direction',
+  );
+  entry.value();
+  await tester.pump();
+}
+
 void main() {
   setUpAll(() async {
     var dir = File(Platform.resolvedExecutable).parent;
@@ -222,7 +243,6 @@ void main() {
         }
         final actions = [
           find.byTooltip('Drag to reorder $name'),
-          find.byTooltip('Move category $name'),
           find.byTooltip('Rename category $name'),
           find.byTooltip('Delete category $name'),
         ].map(tester.getRect).toList();
@@ -241,7 +261,30 @@ void main() {
     );
   }
 
-  testWidgets('compact menu moves category up and down', (tester) async {
+  testWidgets("compact category controls have no reorder menu", (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final store = LocalMacroStore(_Box());
+    final day = DateTime(2026, 3, 14);
+    await store.ensureFoodCategoriesForDay(day);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomeScreen(store: store, initialDate: day),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byTooltip("Move category Lunch"), findsNothing);
+    expect(find.byIcon(Icons.more_vert), findsNothing);
+    expect(find.byTooltip("Drag to reorder Lunch"), findsOneWidget);
+    expect(find.byTooltip("Rename category Lunch"), findsOneWidget);
+    expect(find.byTooltip("Delete category Lunch"), findsOneWidget);
+  });
+
+  testWidgets('compact accessible actions move a category up and down', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -250,30 +293,37 @@ void main() {
     final day = DateTime(2026, 3, 14);
     await store.ensureFoodCategoriesForDay(day);
     final original = store.listFoodCategories(day).map((c) => c.id).toList();
+    final semanticsHandle = tester.ensureSemantics();
     await tester.pumpWidget(
       MaterialApp(
         home: HomeScreen(store: store, initialDate: day),
       ),
     );
     await tester.pumpAndSettle();
-    final menu = find.byTooltip('Move category Lunch');
-    await tester.ensureVisible(menu);
-    await tester.tap(menu);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Move Lunch up'));
+    final semantics = find.bySemanticsLabel('Reorder Lunch');
+    expect(semantics, findsOneWidget);
+    expect(
+      tester
+          .getSemantics(semantics)
+          .getSemanticsData()
+          .customSemanticsActionIds,
+      isNotEmpty,
+    );
+    final node = tester.getSemantics(semantics);
+    final action = CustomSemanticsAction.getIdentifier(
+      const CustomSemanticsAction(label: 'Move Lunch up'),
+    );
+    node.owner!.performAction(node.id, SemanticsAction.customAction, action);
     await tester.pumpAndSettle();
     expect(store.listFoodCategories(day).map((c) => c.id), [
       original[1],
       original[0],
       original[2],
     ]);
-    await tester.ensureVisible(menu);
-    await tester.tap(menu);
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Move Lunch down'));
+    await moveCategory(tester, 'Lunch', 'down');
     await tester.pumpAndSettle();
     expect(store.listFoodCategories(day).map((c) => c.id), original);
-    expect(tester.takeException(), isNull);
+    semanticsHandle.dispose();
   });
 
   testWidgets('covered Home defers blocked food confirmation feedback', (
@@ -577,10 +627,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     box.delay = true;
-    final move = find.byTooltip('Move Lunch up');
-    await tester.ensureVisible(move);
-    await tester.tap(move);
-    await tester.pump();
+    await moveCategory(tester, 'Lunch', 'up');
     navigator.currentState!.push(
       MaterialPageRoute<void>(
         builder: (_) => const Scaffold(body: Text('Cover')),
@@ -631,10 +678,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       box.delay = true;
-      final move = find.byTooltip('Move Lunch up');
-      await tester.ensureVisible(move);
-      await tester.tap(move);
-      await tester.pump();
+      await moveCategory(tester, 'Lunch', 'up');
       expect(store.categoryReorderStatus.value, CategoryReorderStatus.pending);
       expect(box.writes, 1);
       await tester.tap(find.byTooltip('Next day'));
@@ -677,10 +721,7 @@ void main() {
         );
         await tester.pumpAndSettle();
         box.delay = true;
-        final move = find.byTooltip('Move Lunch up');
-        await tester.ensureVisible(move);
-        await tester.tap(move);
-        await tester.pump();
+        await moveCategory(tester, 'Lunch', 'up');
         expect(
           store.categoryReorderStatus.value,
           CategoryReorderStatus.pending,
@@ -750,30 +791,21 @@ void main() {
     ]);
     await tester.pump();
     expect(store.categoryReorderStatus.value, CategoryReorderStatus.pending);
-    final button = find
-        .ancestor(
-          of: find.byTooltip('Move Lunch up'),
-          matching: find.byType(IconButton),
-        )
-        .first;
-    expect(tester.widget<IconButton>(button).onPressed, isNull);
+    final drag = find.byWidgetPredicate(
+      (w) => w is LongPressDraggable<String> && w.data == ids[1],
+    );
+    expect(
+      tester.widget<LongPressDraggable<String>>(drag).maxSimultaneousDrags,
+      0,
+    );
     box.gate.complete();
     await future;
     await tester.pumpAndSettle();
     expect(store.categoryReorderStatus.value, CategoryReorderStatus.idle);
     expect(store.listFoodCategories(day).first.name, 'Lunch');
     expect(
-      tester
-          .widget<IconButton>(
-            find
-                .ancestor(
-                  of: find.byTooltip('Move Breakfast up'),
-                  matching: find.byType(IconButton),
-                )
-                .first,
-          )
-          .onPressed,
-      isNotNull,
+      tester.widget<LongPressDraggable<String>>(drag).maxSimultaneousDrags,
+      1,
     );
   });
   for (final scale in [1.3, 2.0]) {
@@ -920,10 +952,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final move = find.byTooltip('Move Lunch up');
-    await tester.ensureVisible(move);
+    final handle = find.byTooltip('Drag to reorder Lunch');
+    final target = find.byTooltip('Drag to reorder Breakfast');
+    await tester.ensureVisible(target);
+    await tester.ensureVisible(handle);
+    final gesture = await tester.startGesture(tester.getCenter(handle));
+    await tester.pump(const Duration(milliseconds: 600));
+    await gesture.moveTo(tester.getCenter(target) - const Offset(0, 30));
+    await tester.pump(const Duration(milliseconds: 200));
     await tester.runAsync(() async {
-      await tester.tap(move);
+      await gesture.up();
       await Future<void>.delayed(const Duration(milliseconds: 100));
     });
     await tester.pumpAndSettle();
@@ -980,14 +1018,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final move = find.descendant(
-        of: find.byKey(const Key('first-diary')),
-        matching: find.byTooltip('Move category Lunch'),
+      await moveCategory(
+        tester,
+        'Lunch',
+        'up',
+        scope: find.byKey(const Key('first-diary')),
       );
-      await tester.ensureVisible(move);
-      await tester.tap(move);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Move Lunch up'));
       await tester.pumpAndSettle();
       final secondView = find.byKey(const Key('second-diary'));
       final lunch = find.descendant(
@@ -1029,11 +1065,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final move = find.byTooltip('Move category Lunch');
-      await tester.ensureVisible(move);
-      await tester.tap(move);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text('Move Lunch up'));
+      await moveCategory(tester, 'Lunch', 'up');
       await tester.pumpAndSettle();
       expect(store.listFoodCategories(day).first.name, 'Lunch');
       expect(tester.takeException(), isNull);
@@ -1054,9 +1086,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       box.failAfterWrite = true;
-      final move = find.byTooltip('Move Lunch up');
-      await tester.ensureVisible(move);
-      await tester.tap(move);
+      await moveCategory(tester, 'Lunch', 'up');
       await tester.pumpAndSettle();
       expect(
         find.textContaining('Could not verify category order'),
@@ -1064,11 +1094,16 @@ void main() {
       );
       expect(
         tester
-            .widget<IconButton>(
-              find.ancestor(of: move, matching: find.byType(IconButton)).first,
+            .widget<LongPressDraggable<String>>(
+              find
+                  .ancestor(
+                    of: find.byTooltip('Drag to reorder Lunch'),
+                    matching: find.byType(LongPressDraggable<String>),
+                  )
+                  .first,
             )
-            .onPressed,
-        isNull,
+            .maxSimultaneousDrags,
+        0,
       );
       box.unreadable = false;
       box.failAfterWrite = false;
@@ -1130,9 +1165,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final move = find.byTooltip('Move Lunch up');
-      await tester.ensureVisible(move);
-      await tester.tap(move);
+      await moveCategory(tester, 'Lunch', 'up');
       await tester.pumpAndSettle();
       expect(store.listFoodCategories(day).map((c) => c.id), [
         original[1].id,
