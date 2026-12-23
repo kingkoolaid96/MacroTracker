@@ -1,20 +1,27 @@
-# MacroTracker • Mark II
+# MacroTracker II
 
-A lightweight Android rewrite in Kotlin and SQLite. This branch starts with the project scope and engineering guidelines. The Flutter app stays on main during development.
+Native Kotlin and Android SQLite. The test application ID is `dev.koolaid.macrotracker.rewrite`. Installs alongside Mark I. Android 8 or newer. GPL-3.0-only. AI-assisted development.
 
-## First milestone
+## Using the test build
 
-Build a daily log that works in airplane mode. Set goals, log food by grams, ounces or servings, edit a portion, and reopen the app to verify totals. A calorie-only entry leaves nutrients unknown. Preserve each entry's nutrition values when a saved food changes.
+- **Today** shows the selected date. Tap its date to open the calendar, an entry to edit or delete, or Today again to return to the current date. Copying the previous day appends all its foods.
+- **Food** supports manual entry, recent foods and optional online lookup. Choose the amount eaten in grams, ounces by weight, or servings. Set the grams per serving and enter nutrition for one such serving. For 245 g dry rice with a label per 100 g, enter 245 g eaten and 100 g per serving. Use dry values for dry weight. Quick calories leave other nutrients unknown.
+- **Weight** stores one measurement per date in pounds. Select a history entry to correct or delete it.
+- **Settings** changes goals, nutrient order and fiber visibility. Export readable JSON to a private location before uninstalling or changing builds. Restore replaces all Mark II data in one transaction. Mark I files are unsupported.
 
-## Planned screens
+Data stays on the device unless exported or an online search is requested. Search sends the query to [Open Food Facts](https://world.openfoodfacts.org/data) (ODbL) or [USDA FoodData Central](https://fdc.nal.usda.gov/). USDA requires your own API key in Settings. The key is kept in activity memory and excluded from backups. Check serving units on labels, especially liquids. No tracking SDKs or background sync.
 
-- Today shows calories remaining, reorderable nutrient meters, optional fiber and daily meal groups.
-- Food supports manual entry, recent foods, copying meals, Open Food Facts and USDA search.
-- Weight records dated weigh-ins and displays a trend.
-- Settings manages targets, food sources, and JSON backup and restore.
+## Build a test APK
 
-## Transition
+Use Linux, JDK 21, zip, Android SDK platform 35 and build tools 35.0.0, and the Kotlin 2.0.21 command line distribution. Set ANDROID_HOME and KOTLIN_HOME to their installation roots. Run `bash build.sh`. The script tests portion math, compiles the app, packages it with Android SDK tools and verifies the signature on `build/MacroTracker-II.apk`.
 
-Keep the two apps installable side by side during testing. Verify a copy of Mark I data against daily totals, meal groups, dates and weights before recommending migration. Keep the original data intact. Change the default branch only after parity testing and owner approval.
+The test keystore is local to the build machine. It is for testing only. Android requires the same signing key for in-place upgrades. Export before uninstalling if switching keys.
 
-GPL-3.0-only. AI-assisted development.
+## Phone smoke test
+
+1. In airplane mode log 245 g at 370 kcal per 100 g. Expect 906.5 kcal. Edit to 122.5 g, then add a 120 kcal quick entry. Expect 573.25 kcal and unchanged protein after the quick entry.
+2. Reopen the app, copy the day forward and edit a copy. Confirm the original day is unchanged.
+3. Log two dated weights. Export, delete a test entry and restore. Check both dates and weights.
+4. With internet enabled, try both food sources. Review per-100-g data before saving.
+
+See [follow-up items](FOLLOW_UP.md).

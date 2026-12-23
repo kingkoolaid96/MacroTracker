@@ -1,0 +1,80 @@
+package dev.koolaid.macrotracker.rewrite
+
+import android.content.*
+import android.database.sqlite.*
+import java.time.LocalDate
+import org.json.*
+
+class Diary(ctx:Context):SQLiteOpenHelper(ctx,"diary.db",null,1) {
+    override fun onCreate(db:SQLiteDatabase){
+        db.execSQL("CREATE TABLE foods(id INTEGER PRIMARY KEY,day TEXT, title TEXT,meal TEXT,base REAL,amount REAL,unit INTEGER,kcal REAL,p REAL,c REAL,f REAL,fiber REAL)")
+        db.execSQL("CREATE INDEX dates ON foods(day)")
+        db.execSQL("CREATE TABLE weights(day TEXT PRIMARY KEY,lb REAL)")
+        db.execSQL("CREATE TABLE settings(k TEXT PRIMARY KEY,v TEXT)")
+    }
+    override fun onUpgrade(db:SQLiteDatabase,a:Int,b:Int)=error("Unsupported upgrade")
+    fun set(k:String,v:String)=writableDatabase.execSQL("REPLACE INTO settings VALUES(?,?)", arrayOf(k,v))
+    fun get(k:String,default:String)=readableDatabase.rawQuery("SELECT v FROM settings WHERE k=?",arrayOf(k)).use{ if(it.moveToFirst())it.getString(0) else default }
+    fun foods(day:LocalDate?):List<Food>{
+        val q=if(day==null)"ORDER BY id DESC LIMIT 300" else "WHERE day=? ORDER BY id"
+        return readableDatabase.rawQuery("SELECT * FROM foods $q",day?.let{arrayOf(it.toString())}).use{r->
+            buildList { while(r.moveToNext()) add(Food(r.getString(2),r.getString(3),r.getDouble(4),r.getDouble(5),r.getInt(6), List(5){if(r.isNull(7+it))null else r.getDouble(7+it)},r.getLong(0))) }
+        }
+    }
+    fun save(day:LocalDate,f:Food){
+        val row=ContentValues().apply {
+            if(f.id!=0L)put("id",f.id)
+            put("day",day.toString());put("title",f.title);put("meal",f.meal)
+            put("base",f.base);put("amount",f.amount);put("unit",f.unit)
+            listOf("kcal","p","c","f","fiber").forEachIndexed{i,key-> f.values[i]?.let{put(key,it)} }
+        }
+        writableDatabase.replaceOrThrow("foods",null,row)
+    }
+    fun weights()=readableDatabase.rawQuery("SELECT * FROM weights ORDER BY day DESC",null).use{ r->
+        buildList {while(r.moveToNext())add(LocalDate.parse(r.getString(0)) to r.getDouble(1))}
+    }
+    fun transaction(block:()->Unit){
+        val db=writableDatabase
+        db.beginTransaction()
+        try {block();db.setTransactionSuccessful()} finally {db.endTransaction()}
+    }
+    fun backup():String {
+        val result=JSONObject().put("macroTrackerII",1)
+        for(t in listOf("foods","weights","settings")){
+            val rows=JSONArray()
+            readableDatabase.rawQuery("SELECT * FROM $t",null).use{r->
+                while(r.moveToNext()) rows.put(JSONArray(List(r.columnCount){if(r.isNull(it))JSONObject.NULL else r.getString(it)}))
+            }
+            result.put(t,rows)
+        }
+        return result.toString()
+    }
+    fun restore(data:String)=transaction {
+        val root=JSONObject(data)
+        require(root.getInt("macroTrackerII")==1)
+        fun rows(table:String,size:Int,insert:(JSONArray)->Unit){
+            val list=root.getJSONArray(table)
+            writableDatabase.delete(table,null,null)
+            repeat(list.length()){ val row=list.getJSONArray(it);require(row.length()==size);insert(row) }
+        }
+        rows("foods",12){r->
+            val f=Food(r.getString(2),r.getString(3),r.getDouble(4),r.getDouble(5),r.getInt(6),List(5){if(r.isNull(it+7))null else r.getDouble(it+7)})
+            require(f.title.isNotBlank() && f.values[0]!=null && f.values.filterNotNull().all{it>=0 && it.isFinite()})
+            require(f.value(0)!!.isFinite())
+            save(LocalDate.parse(r.getString(1)),f)
+        }
+        rows("weights",2){r->
+            val w=r.getDouble(1);require(w>0 && w.isFinite())
+            writableDatabase.execSQL("INSERT INTO weights VALUES(?,?)",arrayOf(LocalDate.parse(r.getString(0)).toString(),w))
+        }
+        rows("settings",2){r->
+            val key=r.getString(0);val v=r.getString(1)
+            when(key){
+                "order"->require(v.toSet()==setOf('1','2','3','4') && v.length==4)
+                "fiber"->require(v in listOf("true","false"))
+                else->require(key in names && v.toDouble()>0 && v.toDouble().isFinite())
+            }
+            set(key,v)
+        }
+    }
+}
