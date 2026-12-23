@@ -25,7 +25,7 @@ val dim=color("ABC6CE")
 val mint=color("83E6BF")
 val gold=color("FFCE80")
 val colors=listOf(mint,color("90D6FF"),gold,color("FFAB9C"),color("CBBAFF"))
-val tabs=listOf("Today","Food","Weight","Settings")
+val tabs=listOf("Diary","Add food","Weight","Settings")
 val defaults=listOf("2800","185","335","80","30")
 
 class Main:Activity(){
@@ -66,7 +66,7 @@ class Main:Activity(){
     fun LinearLayout.field(hintText:String,s:String="",number:Boolean=true)=EditText(this@Main).also{
         if(number)it.inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         it.isSingleLine=true;it.hint=hintText;it.setText(s);it.setTextColor(ink);it.setHintTextColor(dim)
-        it.minHeight=px(48);it.textSize=16f;put(it,4)
+        it.setSelectAllOnFocus(number);it.minHeight=px(48);it.textSize=16f;put(it,4)
     }
     fun LinearLayout.choice(options:List<String>,selected:Int=0)=Spinner(this@Main).also{
         it.adapter=ArrayAdapter(this@Main,android.R.layout.simple_spinner_dropdown_item,options)
@@ -102,21 +102,59 @@ class Main:Activity(){
         scroller.addView(page)
         root.addView(scroller,LinearLayout.LayoutParams(-1,0,1f))
         val nav=stack(true)
-        nav.setPadding(px(10),px(6),px(10),px(10))
-        tabs.forEachIndexed{i,s->nav.action(s,i==tab){if(i==0 && tab==0)day=LocalDate.now();show(i)}}
+        nav.setPadding(px(6),px(4),px(6),px(6))
+        nav.setBackgroundColor(card)
+        tabs.forEachIndexed{i,s->
+            nav.action(s){show(i)}.apply{
+                background=if(i==tab)shape(soft) else null
+                setTextColor(if(i==tab)mint else dim)
+                isSelected=i==tab
+            }
+        }
         root.put(nav)
         setContentView(root)
-        page.label("☀   M A C R O T R A C K E R     /     II",12,mint,true)
-        page.label(if(tab==0 && day!=LocalDate.now())"Diary" else tabs[tab],30,ink,true)
-        if(tab!=3)page.row().apply{
-            action("‹"){day=day.minusDays(1);show()}
-            action(day.format(DateTimeFormatter.ofPattern("MMM d\n yyyy"))){
-                DatePickerDialog(this@Main,{_,y,m,d->day=LocalDate.of(y,m+1,d);show()},day.year,day.monthValue-1,day.dayOfMonth).show()
+        page.label(listOf("Food diary","Add food","Weight","Settings")[tab],28,ink,true)
+        if(tab!=3){
+            val dates=page.row()
+            val prev=dates.action("‹"){day=day.minusDays(1);show()}
+            val current=dates.action(dateLabel()){
+                DatePickerDialog(this,{_,y,m,d->day=LocalDate.of(y,m+1,d);show()},day.year,day.monthValue-1,day.dayOfMonth).show()
             }
-            action("›"){day=day.plusDays(1);show()}
+            val next=dates.action("›"){day=day.plusDays(1);show()}
+            prev.contentDescription="Previous day";next.contentDescription="Next day"
+            prev.textSize=24f;next.textSize=24f
+            (current.layoutParams as LinearLayout.LayoutParams).weight=4f
+            current.setTextColor(mint)
+            if(day!=LocalDate.now())page.action("Back to today"){day=LocalDate.now();show()}
         }
         when(tab){0->today();1->food();2->weight();3->settings()}
     }
+    fun dateLabel():String{
+        val today=LocalDate.now()
+        val prefix=when(day){today->"Today";today.minusDays(1)->"Yesterday";today.plusDays(1)->"Tomorrow";else->day.format(DateTimeFormatter.ofPattern("EEE"))}
+        return prefix+" · "+day.format(DateTimeFormatter.ofPattern(if(day.year==today.year)"MMM d" else "MMM d, yyyy"))
+    }
+    @Deprecated("Platform back navigation")
+    override fun onBackPressed(){
+        if(tab!=0)show(0) else super.onBackPressed()
+    }
+    fun LinearLayout.foodLine(f:Food,add:Boolean){
+        val r=row()
+        r.setPadding(0,px(9),0,px(9))
+        val desc=stack()
+        r.put(desc)
+        desc.label(f.title,16,ink,true)
+        desc.label(f.amount.pretty()+" "+units[f.unit]+(f.value(1)?.let{"  ·  "+it.pretty()+" g protein"}?:""),13,dim)
+        val right=r.label(f.value(0)!!.pretty()+" kcal   ›",14,mint,true)
+        right.gravity=Gravity.END
+        right.layoutParams=LinearLayout.LayoutParams(-2,-2)
+        right.setPadding(px(8),0,0,0)
+        r.isFocusable=true
+        r.setOnClickListener{ edit(if(add)f.copy(id=0,meal=meal) else f) }
+        r.contentDescription=(if(add)"Add " else "Edit ")+f.title+", "+desc.getChildAt(1).let{(it as TextView).text}+", "+right.text
+        put(View(this@Main).apply{setBackgroundColor(soft)},0,px(1))
+    }
+    fun quick(){edit(Food("Quick calories",meal,1.0,1.0,2),true)}
     fun goal(i:Int)=db.get(names[i],defaults[i]).toDouble()
     fun order()=db.get("order","1234").map{it.digitToInt()}
     fun LinearLayout.meter(consumed:Double,g:Double,c:Int){
@@ -136,11 +174,30 @@ class Main:Activity(){
         val entries=db.foods(day)
         val kcal=total(entries,0)
         val left=goal(0)-kcal
+        val target=goal(0)
         page.panel().apply{
-            label(if(left>=0)"CALORIES LEFT" else "OVER GOAL",12,dim,true)
-            label(kotlin.math.abs(left).pretty(),39,if(left>=0)mint else gold,true)
-            meter(kcal,goal(0),if(left>=0)mint else gold)
-            label("${kcal.pretty()} eaten  /  ${goal(0).pretty()} kcal",14,dim)
+            val hero=row()
+            val summary=stack()
+            hero.put(summary)
+            summary.label(if(left>=0)"Calories left" else "Calories over goal",15,dim,true)
+            summary.label(kotlin.math.abs(left).pretty(),38,if(left>=0)mint else gold,true)
+            summary.label(kcal.pretty()+" eaten of "+target.pretty()+" kcal",14,dim)
+            hero.addView(object:View(this@Main){
+                val brush=Paint(Paint.ANTI_ALIAS_FLAG)
+                override fun onDraw(canvas:Canvas){
+                    val d=width.toFloat()
+                    val pct=(kcal/target).coerceIn(0.0,1.0).toFloat()
+                    brush.style=Paint.Style.STROKE;brush.strokeCap=Paint.Cap.ROUND;brush.strokeWidth=px(8).toFloat()
+                    brush.color=soft
+                    canvas.drawCircle(d/2,d/2,d/2-px(6),brush)
+                    brush.color=if(left>=0)mint else gold
+                    val pad=px(6).toFloat()
+                    if(pct>0)canvas.drawArc(pad,pad,d-pad,d-pad,-90f,360*pct,false,brush)
+                    brush.style=Paint.Style.FILL;brush.textSize=px(17).toFloat();brush.textAlign=Paint.Align.CENTER
+                    brush.typeface=Typeface.DEFAULT_BOLD
+                    canvas.drawText(if(left<0)"Over" else "${(100*pct).toInt()}%",d/2,d/2-(brush.ascent()+brush.descent())/2,brush)
+                }
+            },px(88),px(88))
             order().filter{it!=4 || db.get("fiber","true")=="true"}.chunked(2).forEach{pair->
                 val line=row()
                 pair.forEach{i->
@@ -152,60 +209,120 @@ class Main:Activity(){
             }
             if(entries.any{it.values.drop(1).contains(null)}) label("Totals include only known nutrients.",12,dim)
         }
-        page.row().apply{action("+ Log food",true){show(1)};action("Quick calories"){edit(Food("Quick calories",meal,1.0,1.0,2),true)}}
-        if(entries.isEmpty())page.panel().label("Nothing logged for this day yet. Add food or copy yesterday’s diary.",16,dim)
-        entries.groupBy{it.meal}.forEach{(group,items)->
-            page.panel().apply{
-                label("$group   ·   ${total(items,0).pretty()} kcal",17,mint,true)
-                items.forEach{f->
-                    action("${f.title}   ·   ${f.value(0)!!.pretty()} kcal\n${f.amount.pretty()} ${units[f.unit]}   ·   ${f.value(1)?.pretty()?.plus(" g protein")?:"Protein unknown"}"){edit(f)}
+        page.row().apply{action("+ Add food",true){show(1)};action("Quick calories"){quick()}}
+        page.label("Meals",20,ink,true)
+        val groups=entries.groupBy{it.meal}
+        val meals=(standard+groups.keys).distinct()
+        meals.forEach{group->
+            val items=groups[group].orEmpty()
+            if(items.isEmpty()){
+                page.action("+  Add "+group.lowercase()){meal=group;show(1)}.apply{
+                    gravity=Gravity.CENTER_VERTICAL;setPadding(px(16),0,0,0);background=shape(card);setTextColor(mint)
                 }
-                action("+ Add to $group"){meal=group;show(1)}
+            }else page.panel().apply{
+                val header=row()
+                header.label(group,18,ink,true)
+                header.label(total(items,0).pretty()+" kcal",15,dim,true).gravity=Gravity.END
+                items.forEach{foodLine(it,false)}
+                action("+ Add to "+group){meal=group;show(1)}
             }
         }
-        page.action("Copy previous day"){
+        if(db.foods(day.minusDays(1)).isNotEmpty())page.action("Copy meals from "+day.minusDays(1).format(DateTimeFormatter.ofPattern("MMM d"))){
             val old=db.foods(day.minusDays(1))
-            if(old.isEmpty())toast("No food on the previous day")
-            else confirm("Append ${old.size} entries to $day?","Copy"){
+            confirm("Add ${old.size} foods to ${dateLabel()}? Existing foods will stay.","Copy"){
                 db.transaction{old.forEach{db.save(day,it.copy(id=0))}};show()
             }
         }
     }
+    val standard=listOf("Breakfast","Lunch","Dinner","Snack")
+    fun selectMeal(current:String,selected:(String)->Unit){
+        val options=(standard+db.foods(day).map{it.meal}+current).distinct()
+        AlertDialog.Builder(this).setTitle("Choose meal").setItems((options+"+ New meal").toTypedArray()){_,i->
+            if(i<options.size)selected(options[i]) else {
+                val name=EditText(this).apply{hint="Meal name";isSingleLine=true}
+                AlertDialog.Builder(this).setTitle("New meal").setView(name).setPositiveButton("Use meal"){_,_->if(name.str().isNotEmpty())selected(name.str())}.setNegativeButton("Cancel",null).show()
+            }
+        }.show()
+    }
     fun edit(f:Food,quick:Boolean=false){
         val form=stack()
-        form.setPadding(px(20),0,px(20),px(8))
-        form.label("Food name",14,dim)
-        val title=form.field("Food name",f.title,false)
-        form.label("Meal or category",14,dim)
-        val group=form.field("Meal or category",f.meal,false)
-        val options=(listOf("Breakfast","Lunch","Dinner","Snack")+db.foods(day).map{it.meal}).distinct()
-        form.action("Choose a meal"){AlertDialog.Builder(this).setItems(options.toTypedArray()){_,i->group.setText(options[i])}.show()}
-        if(!quick)form.label("Amount eaten",14,mint,true)
+        form.setPadding(px(18),px(4),px(18),px(14))
+        var selected=f.meal
+        val picker=form.action("Meal   ·   $selected   ▾"){}
+        picker.setOnClickListener{selectMeal(selected){selected=it;picker.text="Meal   ·   $it   ▾"}}
+        val titleLabel=form.label("Food name",14,dim)
+        val title=form.field("e.g. Brown rice",f.title,false)
+        val portion=form.label("How much did you eat?",15,mint,true)
         val amountRow=form.row()
         val qty=amountRow.field("Amount",f.amount.toString().removeSuffix(".0"))
-        val unit=amountRow.choice(units,f.unit)
-        val info=form.label("Grams per serving · Enter nutrients for this weight. Use 100 for a label per 100 g.",14,dim)
-        val basis=form.field("Grams per serving",f.base.toString().removeSuffix(".0"))
-        if(quick)listOf(amountRow,info,basis).forEach{it.visibility=View.GONE}
+        val unit=amountRow.choice(listOf("grams","ounces","servings"),f.unit)
+        val preview=form.label("",17,mint,true)
+        val details=stack()
+        val simple=f.values[0]!=null && !quick
+        if(simple){
+            val toggle=form.action("Edit nutrition facts  ▾"){}
+            details.visibility=View.GONE
+            toggle.setOnClickListener{
+                val open=details.visibility!=View.VISIBLE
+                details.visibility=if(open)View.VISIBLE else View.GONE
+                toggle.text=if(open)"Hide nutrition facts  ▴" else "Edit nutrition facts  ▾"
+            }
+        }
+        form.put(details)
+        val info=details.label("Nutrition per serving",17,ink,true)
+        val help=details.label("Use the serving weight on the label. For values per 100 g, leave this at 100.",13,dim)
+        val basisLabel=details.label("Serving weight (g)",14,dim)
+        val basis=details.field("Grams",f.base.toString().removeSuffix(".0"))
+        if(quick)listOf(titleLabel,title,portion,amountRow,info,help,basisLabel,basis,preview).forEach{it.visibility=View.GONE}
         val fields=names.mapIndexed{i,s->
             if(!quick || i==0){
-                form.label(if(i==0)"Calories (kcal)" else "$s (g)",14,colors[i])
-                form.field(if(i==0)"Required" else "Optional",f.values[i]?.toString()?.removeSuffix(".0")?:"")
+                details.label(if(i==0)"Calories (kcal)" else "$s (g)",14,colors[i])
+                details.field(if(i==0)"Required" else "Optional",f.values[i]?.toString()?.removeSuffix(".0")?:"")
             }else null
         }
-        val dialog=AlertDialog.Builder(this).setTitle(if(f.id==0L)"Log food · $day" else "Edit food · $day")
+        fun update(){
+            val amount=qty.num()?:0.0
+            val base=basis.num()?:0.0
+            val kcal=fields[0]?.num()
+            val u=unit.selectedItemPosition
+            preview.text=if(amount>0 && base>0 && kcal!=null && u in 0..2){
+                val ratio=factor(amount,u,base)
+                val protein=fields[1]?.num()?.let{" · "+(it*ratio).pretty()+" g protein"}?:""
+                "Your portion  ·  "+(kcal*ratio).pretty()+" kcal"+protein+"\n"+(ratio*base).pretty()+" g  ·  "+ratio.pretty()+" servings"
+            }else "Enter the portion and label calories"
+        }
+        val listener=object:android.text.TextWatcher{
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){update()}
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun afterTextChanged(s:android.text.Editable?){}
+        }
+        listOfNotNull(qty,basis,fields[0],fields[1]).forEach{it.addTextChangedListener(listener);it.setSelectAllOnFocus(true)}
+        unit.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
+            override fun onItemSelected(p:AdapterView<*>?,v:View?,i:Int,id:Long){update()}
+            override fun onNothingSelected(p:AdapterView<*>?){}
+        }
+        update()
+        val heading=when{quick->"Quick calories";f.id!=0L->"Edit food";else->"Add food"}
+        val dialog=AlertDialog.Builder(this).setTitle(heading+" · "+day.format(DateTimeFormatter.ofPattern("MMM d")))
             .setView(ScrollView(this).apply{addView(form)}).setNegativeButton("Cancel",null)
-            .setPositiveButton("Save",null).apply{if(f.id!=0L)setNeutralButton("Delete",null)}.show()
+            .setPositiveButton(if(f.id==0L)"Log" else "Save",null).apply{if(f.id!=0L)setNeutralButton("Delete",null)}.show()
+        if(quick){
+            fields[0]?.requestFocus()
+            dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        }
         dialog.getButton(-1).setOnClickListener{
-            val values=fields.map{it?.num()}
+            fun invalid(input:EditText,message:String){
+                details.visibility=View.VISIBLE
+                input.requestFocus();input.error=message
+            }
+            if(title.str().isEmpty())return@setOnClickListener invalid(title,"Name this food")
             val a=qty.num()?:0.0
             val b=basis.num()?:0.0
-            if(title.str().isEmpty() || group.str().isEmpty() || a<=0 || b<=0 || values[0]==null ||
-                fields.any{it!=null && it.str().isNotEmpty() && it.num()==null}){
-                toast("Enter a food, meal, positive portion and serving size, and valid calories.")
-                return@setOnClickListener
-            }
-            val item=Food(title.str(),group.str(),b,a,unit.selectedItemPosition,values,f.id)
+            if(a<=0)return@setOnClickListener invalid(qty,"Enter a positive amount")
+            if(b<=0)return@setOnClickListener invalid(basis,"Enter grams per serving")
+            fields.forEachIndexed{i,v->if(v!=null && (i==0 || v.str().isNotEmpty()) && v.num()==null)
+                return@setOnClickListener invalid(v,"Enter a number of zero or more")}
+            val item=Food(title.str(),selected,b,a,unit.selectedItemPosition,fields.map{it?.num()},f.id)
             if(names.indices.any{item.value(it)?.isFinite()==false}){toast("Portion too large");return@setOnClickListener}
             db.save(day,item);meal=item.meal;dialog.dismiss();show(0)
         }
@@ -216,15 +333,43 @@ class Main:Activity(){
         }
     }
     fun food(){
-        page.action("+ Manual entry  ·  $meal",true){edit(Food("",meal))}
+        val picker=page.action("Meal   ·   $meal   ▾"){}
+        picker.setOnClickListener{selectMeal(meal){meal=it;picker.text="Meal   ·   $meal   ▾"}}
+        page.row().apply{
+            action("Enter manually",true){edit(Food("",meal))}
+            action("Quick calories"){quick()}
+        }
+        val recent=db.foods(null).filter{it.title!="Quick calories"}.distinctBy{it.title.lowercase()}.take(25)
+        val mode=page.row()
+        val history=page.panel()
         val search=page.panel()
+        val local=mode.action("Recent"){}
+        val online=mode.action("Search online"){}
+        fun switch(localMode:Boolean){
+            history.visibility=if(localMode)View.VISIBLE else View.GONE
+            search.visibility=if(localMode)View.GONE else View.VISIBLE
+            listOf(local,online).forEachIndexed{i,v->
+                val active=(i==0)==localMode
+                v.setTextColor(if(active)mint else dim)
+                v.background=if(active)shape(card) else null
+                v.isSelected=active
+            }
+        }
+        local.setOnClickListener{switch(true)}
+        online.setOnClickListener{switch(false)}
+        switch(recent.isNotEmpty())
+        if(recent.isEmpty())history.label("Log a food once to reuse it here.",15,dim)
+        else {
+            history.label("Tap a food to adjust the portion.",14,dim)
+            recent.forEach{history.foodLine(it,true)}
+        }
         search.label("Find a food",18,ink,true)
         val query=search.field("Food or brand","",false)
         val provider=search.choice(listOf("Open Food Facts","USDA FoodData Central"))
         search.label("Data from Open Food Facts (ODbL) or USDA FoodData Central. Verify against the label.",12,dim)
         val results=stack()
         val owner=page
-        val button=search.action("Search online"){}
+        val button=search.action("Search",true){}
         button.setOnClickListener{
             val q=query.str()
             val us=provider.selectedItemPosition==1
@@ -236,7 +381,7 @@ class Main:Activity(){
                 val found=runCatching{lookup(q,us,key)}
                 runOnUiThread{
                     if(!isDestroyed && owner===page){
-                        button.isEnabled=true;button.text="Search online"
+                        button.isEnabled=true;button.text="Search"
                         val list=found.getOrNull()
                         if(list==null)results.label("Search unavailable. Check connection or food source and try again.",14,gold)
                         else if(list.isEmpty())results.label("No matches with calories. Try another name.")
@@ -249,10 +394,6 @@ class Main:Activity(){
             }
         }
         search.put(results)
-        page.label("Recent foods",19,ink,true)
-        val recent=db.foods(null).distinctBy{it.title.lowercase()}.take(25)
-        if(recent.isEmpty())page.label("Foods you log will appear here.",15,dim)
-        recent.forEach{item-> page.action("${item.title}  ·  ${item.amount.pretty()} ${units[item.unit]}"){edit(item.copy(id=0,meal=meal))} }
     }
     fun weight(){
         val history=db.weights()

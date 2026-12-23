@@ -5,7 +5,7 @@
 - Verify online searches on a device. An Open Food Facts test request from the build environment returned HTTP 503. USDA still needs an end-to-end test with a personal key.
 
 - Rotating the device can dismiss an unsaved entry or reset search results. Save first.
-- The selected day stays open across midnight. Tap Today twice from another tab to jump to the current date.
+- The selected day stays open across midnight. Tap Back to today to return to the current date.
 - The weight chart shows the last 30 measurements. Add axis labels and longer ranges.
 - Large histories could benefit from paging. Import and export currently run on the UI thread.
 - USDA credentials are session-only and may need re-entry after rotation.

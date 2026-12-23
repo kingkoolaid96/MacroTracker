@@ -4,8 +4,8 @@ Native Kotlin and Android SQLite. The test application ID is `dev.koolaid.macrot
 
 ## Using the test build
 
-- **Today** shows the selected date. Tap its date to open the calendar, an entry to edit or delete, or Today again to return to the current date. Copying the previous day appends all its foods.
-- **Food** supports manual entry, recent foods and optional online lookup. Choose the amount eaten in grams, ounces by weight, or servings. Set the grams per serving and enter nutrition for one such serving. For 245 g dry rice with a label per 100 g, enter 245 g eaten and 100 g per serving. Use dry values for dry weight. Quick calories leave other nutrients unknown.
+- **Diary** shows the selected date. Tap its date to open the calendar, an entry to edit or delete, or Back to today to return to the current date. Copying the previous day appends all its foods.
+- **Add food** supports manual entry, recent foods and optional online lookup. Choose a meal, then tap a recent food, search online or enter it manually. The preview updates as you edit the portion. Choose the amount eaten in grams, ounces by weight, or servings. Set the grams per serving and enter nutrition for one such serving. For 245 g dry rice with a label per 100 g, enter 245 g eaten and 100 g per serving. Use dry values for dry weight. Quick calories leave other nutrients unknown.
 - **Weight** stores one measurement per date in pounds. Select a history entry to correct or delete it.
 - **Settings** changes goals, nutrient order and fiber visibility. Export readable JSON to a private location before uninstalling or changing builds. Restore replaces all Mark II data in one transaction. Mark I files are unsupported.
 
