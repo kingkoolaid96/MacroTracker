@@ -79,11 +79,12 @@ class Main:Activity(){
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
         db=Diary(this)
-        state?.let{day=LocalDate.parse(it.getString("day"));tab=it.getInt("tab");meal=it.getString("meal")?:meal}
+        state?.let{pendingCode=it.getString("pendingCode").orEmpty();pendingName=it.getString("pendingName").orEmpty();day=LocalDate.parse(it.getString("day"));tab=it.getInt("tab");meal=it.getString("meal")?:meal}
         show(tab)
     }
     override fun onSaveInstanceState(out:Bundle){
         out.putString("day",day.toString());out.putInt("tab",tab);out.putString("meal",meal)
+        out.putString("pendingCode",pendingCode);out.putString("pendingName",pendingName)
         super.onSaveInstanceState(out)
     }
     override fun onDestroy(){db.close();super.onDestroy()}
@@ -244,7 +245,120 @@ class Main:Activity(){
             }
         }.show()
     }
-    fun scanMenu(){
+    val off=Off()
+    var account:OffSession?=null
+    var pendingCode=""
+    var pendingName=""
+
+    fun <T> task(title:String,failure:String,work:()->T,done:(T)->Unit){
+        val dialog=AlertDialog.Builder(this).setTitle(title).setView(ProgressBar(this)).setCancelable(false).show()
+        thread{
+            val answer=runCatching{work()}
+            runOnUiThread{
+                if(isDestroyed || isFinishing)return@runOnUiThread
+                dialog.dismiss()
+                answer.onSuccess(done).onFailure{toast(failure)}
+            }
+        }
+    }
+    fun login(after:()->Unit){
+        val form=stack()
+        form.setPadding(px(18),px(8),px(18),0)
+        form.label("Only needed to publish a product. Your password goes to Open Food Facts and is never saved. The session stays in memory.",14,dim)
+        val name=form.field("OFF username (not email)","",false)
+        val password=form.field("Password","",false)
+        password.inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+        password.isSaveEnabled=false
+        password.importantForAutofill=View.IMPORTANT_FOR_AUTOFILL_NO
+        val dialog=AlertDialog.Builder(this).setTitle("Open Food Facts").setView(form)
+            .setNegativeButton("Cancel",null).setPositiveButton("Sign in",null).show()
+        dialog.getButton(-1).setOnClickListener{
+            val user=name.str()
+            val secret=password.text.toString()
+            if(user.isEmpty() || secret.isEmpty()){toast("Enter your username and password");return@setOnClickListener}
+            password.text.clear();dialog.dismiss()
+            task("Signing in…","Could not sign in. Check your OFF username and connection.",{off.login(user,secret)}){
+                account=it;toast("Signed in as "+it.user);after()
+            }
+        }
+    }
+    fun barcodeMenu(){
+        val form=stack()
+        form.setPadding(px(20),0,px(20),0)
+        form.label("Photograph the full barcode in focus. If it isn’t saved here, only the number goes to Open Food Facts.",14,dim)
+        val digits=form.field("Or enter barcode digits")
+        digits.inputType=InputType.TYPE_CLASS_NUMBER
+        val d=AlertDialog.Builder(this).setTitle("Scan barcode").setView(form)
+            .setPositiveButton("Camera"){_,_->takeLabel(32)}
+            .setNeutralButton("Photo"){_,_->
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
+                    addCategory(Intent.CATEGORY_OPENABLE);type="image/*"
+                },33)
+            }.setNegativeButton("Look up",null).show()
+        d.getButton(-2).setOnClickListener{
+            val code=barcode(digits.str())
+            if(code==null)digits.error="Check the full barcode and last digit"
+            else {d.dismiss();lookupCode(code)}
+        }
+    }
+    fun readBarcode(uri:android.net.Uri){
+        task("Reading barcode…","Could not open the photo. Try entering the digits.",{
+            try{
+                val picture=applicationContext.photoBitmap(uri)
+                val w=picture.width;val h=picture.height
+                val pixels=IntArray(w*h)
+                picture.getPixels(pixels,0,w,0,0,w,h);picture.recycle()
+                decodeCode(pixels,w,h)
+            }finally{if(uri==captureUri)capture().delete()}
+        }){code->
+            if(code==null){toast("No readable UPC or EAN. Retake or type the digits.");barcodeMenu()}
+            else lookupCode(code)
+        }
+    }
+    fun lookupCode(code:String){
+        val saved=db.foods(null,true).find{it.code==code}
+        if(saved!=null){toast("Found in My foods");edit(saved.copy(meal=meal,id=0));return}
+        task("Checking Open Food Facts…","Could not check barcode.",{runCatching{off.find(code)}}){answer->
+            val p=answer.getOrNull()
+            val food=p?.food
+            if(food!=null){edit(food.copy(meal=meal),source="Open Food Facts · per 100 g");return@task}
+            val reason=when{
+                answer.isFailure->"OFF unavailable. You can save this barcode offline and check again later."
+                p==null->"No match on Open Food Facts. Add the nutrition from the package."
+                else->"Found ${p.name}, but calories are missing. Enter the label locally."
+            }
+            AlertDialog.Builder(this).setTitle(code).setMessage(reason)
+                .setPositiveButton("Scan label"){_,_->scanMenu(code,p?.name.orEmpty())}
+                .setNeutralButton("Manual"){_,_->edit(Food(p?.name.orEmpty(),meal,code=code),source="Package label")}
+                .setNegativeButton("Cancel",null).show()
+        }
+    }
+    fun offer(f:Food){
+        task("Checking for an existing product…","OFF unavailable. Your food is still saved locally.",{off.find(f.code)}){existing->
+            if(existing!=null){toast("Already on Open Food Facts. No changes made.");return@task}
+            if(account==null)login{review(f)} else review(f)
+        }
+    }
+    fun review(f:Food){
+        val session=account?:return
+        val values=contribution(f)
+        val details=buildString{
+            append("Public contribution as "+session.user+"\n\n")
+            append(f.title+"\nBarcode "+f.code+"\nPer "+values["serving_size"]+" serving\n")
+            nutrients.forEachIndexed{i,k->
+                val key="nutriment_"+k
+                values[key]?.let{append(names[i]+": "+it+" "+values[key+"_unit"]+"\n")}
+            }
+            append("\nCheck the English product name, barcode and values against the package. Publish only data you verified. Photos, meals and your diary stay private.")
+        }
+        confirm(details,"Publish to OFF"){
+            task("Publishing…","Publication unconfirmed. Check OFF before retrying.",{off.publish(f,session)}){
+                toast(if(it)"Product submitted to Open Food Facts" else "Already on OFF. No changes made.")
+            }
+        }
+    }
+    fun scanMenu(code:String="",name:String=""){
+        pendingCode=code;pendingName=name
         AlertDialog.Builder(this).setTitle("Scan nutrition label")
             .setMessage("Fill the frame with one English nutrition panel. Include the serving weight and calories. Keep it upright and avoid glare. Photos are read on this device.")
             .setPositiveButton("Camera"){_,_->takeLabel()}
@@ -254,14 +368,14 @@ class Main:Activity(){
                 },31)
             }.setNegativeButton("Cancel",null).show()
     }
-    fun takeLabel(){
+    fun takeLabel(request:Int=30){
         runCatching{
             capture().delete()
             startActivityForResult(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply{
                 putExtra(android.provider.MediaStore.EXTRA_OUTPUT,captureUri)
                 clipData=ClipData.newRawUri("Nutrition label",captureUri)
                 addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            },30)
+            },request)
         }.onFailure{toast("Camera unavailable. Choose a photo instead.")}
     }
     fun recognize(uri:android.net.Uri){
@@ -275,18 +389,20 @@ class Main:Activity(){
                 spinner.dismiss()
                 result.onSuccess{(picture,text)->
                     val label=parseLabel(text)
-                    edit(Food("",meal,label.grams?:0.0,1.0,2,label.values),photo=picture,scan=label)
+                    edit(Food(pendingName,meal,label.grams?:0.0,1.0,2,label.values,code=pendingCode),photo=picture,scan=label)
                 }.onFailure{
                     AlertDialog.Builder(this).setMessage("Couldn’t read this photo. Try a clear close-up of the label.")
-                        .setPositiveButton("Try again"){_,_->scanMenu()}
-                        .setNegativeButton("Enter manually"){_,_->edit(Food("",meal))}.show()
+                        .setPositiveButton("Try again"){_,_->scanMenu(pendingCode,pendingName)}
+                        .setNegativeButton("Enter manually"){_,_->edit(Food(pendingName,meal,code=pendingCode),source="Package label")}.show()
                 }
             }
         }
     }
-    fun edit(f:Food,quick:Boolean=false,photo:Bitmap?=null,scan:Label?=null){
+    fun edit(f:Food,quick:Boolean=false,photo:Bitmap?=null,scan:Label?=null,source:String?=null){
+        val saving=scan!=null || source!=null
         val form=stack()
         form.setPadding(px(18),px(4),px(18),px(14))
+        if(f.code.isNotEmpty())form.label((source?:"Barcode")+"  ·  "+f.code,14,mint,true)
         if(photo!=null && scan!=null){
             val warning=when{
                 scan.ambiguous->"Multiple columns detected. Enter values for one column below."
@@ -302,7 +418,7 @@ class Main:Activity(){
             }
             form.put(picture,8)
             form.action("Retake or choose another photo"){
-                (form.tag as? AlertDialog)?.dismiss();scanMenu()
+                (form.tag as? AlertDialog)?.dismiss();scanMenu(f.code,f.title)
             }
         }
         var selected=f.meal
@@ -316,7 +432,7 @@ class Main:Activity(){
         val unit=amountRow.choice(listOf("grams","ounces","servings"),f.unit)
         val preview=form.label("",17,mint,true)
         val details=stack()
-        val simple=f.values[0]!=null && !quick && scan==null
+        val simple=f.values[0]!=null && !quick && !saving
         if(simple){
             val toggle=form.action("Edit nutrition facts  ▾"){}
             details.visibility=View.GONE
@@ -360,12 +476,12 @@ class Main:Activity(){
             override fun onNothingSelected(p:AdapterView<*>?){}
         }
         update()
-        val heading=when{scan!=null->"Check label";quick->"Quick calories";f.id!=0L->"Edit food";else->"Add food"}
+        val heading=when{source!=null->"Check product";scan!=null->"Check label";quick->"Quick calories";f.id!=0L->"Edit food";else->"Add food"}
         val logNow=CheckBox(this).apply{text="Also log this portion in the diary";isChecked=true}
-        if(scan!=null)form.addView(logNow,1)
+        if(saving)form.addView(logNow,1)
         val dialog=AlertDialog.Builder(this).setTitle(heading+" · "+day.format(DateTimeFormatter.ofPattern("MMM d")))
             .setView(ScrollView(this).apply{addView(form)}).setNegativeButton("Cancel",null)
-            .setPositiveButton(if(scan!=null)"Save food" else if(f.id==0L)"Log" else "Save",null).apply{if(f.id!=0L)setNeutralButton("Delete",null)}.show()
+            .setPositiveButton(if(saving)"Save food" else if(f.id==0L)"Log" else "Save",null).apply{if(f.id!=0L)setNeutralButton("Delete",null)}.show()
         form.tag=dialog
         if(quick){
             fields[0]?.requestFocus()
@@ -383,18 +499,26 @@ class Main:Activity(){
             if(b<=0)return@setOnClickListener invalid(basis,"Enter grams per serving")
             fields.forEachIndexed{i,v->if(v!=null && (i==0 || v.str().isNotEmpty()) && v.num()==null)
                 return@setOnClickListener invalid(v,"Enter a number of zero or more")}
-            val item=Food(title.str(),selected,b,a,unit.selectedItemPosition,fields.map{it?.num()},f.id)
+            val item=Food(title.str(),selected,b,a,unit.selectedItemPosition,fields.map{it?.num()},f.id,f.code)
             if(names.indices.any{item.value(it)?.isFinite()==false}){toast("Portion too large");return@setOnClickListener}
+            if(saving && db.foods(null,true).any{it.title.equals(item.title,true) && it.code.isNotEmpty() && it.code!=item.code}){
+                return@setOnClickListener invalid(title,"Another barcode uses this name. Include the brand or package size.")
+            }
             fun commit(){
                 db.transaction{
-                    if(scan!=null)db.save(day,item.copy(amount=1.0,unit=2),true)
+                    if(saving)db.save(day,item.copy(amount=1.0,unit=2),true)
                     if(logNow.isChecked)db.save(day,item)
                 }
                 meal=item.meal;dialog.dismiss()
-                if(scan!=null)toast(if(logNow.isChecked)"Saved and logged" else "Saved to My foods")
+                if(saving)toast(if(logNow.isChecked)"Saved and logged" else "Saved to My foods")
                 show(if(logNow.isChecked)0 else 1)
+                if(saving && item.code.isNotEmpty() && source?.startsWith("Open Food Facts")!=true){
+                    AlertDialog.Builder(this).setTitle("Saved on this phone")
+                        .setMessage("Optionally check whether this food can be added to Open Food Facts. You’ll review the public details before publishing.")
+                        .setNegativeButton("Keep local",null).setPositiveButton("Review contribution"){_,_->offer(item)}.show()
+                }
             }
-            if(scan!=null && db.foods(null,true).any{it.title.equals(item.title,true)})
+            if(saving && db.foods(null,true).any{it.title.equals(item.title,true) || (item.code.isNotEmpty() && it.code==item.code)})
                 confirm("Replace the saved food named ${item.title}? Earlier diary entries stay unchanged.","Replace"){commit()}
             else commit()
         }
@@ -407,7 +531,10 @@ class Main:Activity(){
     fun food(){
         val picker=page.action("Meal   ·   $meal   ▾"){}
         picker.setOnClickListener{selectMeal(meal){meal=it;picker.text="Meal   ·   $meal   ▾"}}
-        page.action("Scan nutrition label",true){scanMenu()}
+        page.row().apply{
+            action("Scan barcode",true){barcodeMenu()}
+            action("Scan label"){scanMenu()}
+        }
         page.row().apply{
             action("Enter manually"){edit(Food("",meal))}
             action("Quick calories"){quick()}
@@ -424,6 +551,7 @@ class Main:Activity(){
                     list.dismiss();edit(item.copy(meal=meal,id=0))
                 }
                 (choose.layoutParams as LinearLayout.LayoutParams).weight=3f
+                if(item.code.isNotEmpty())foods.action("Check OFF / contribute · "+item.code){list.dismiss();offer(item)}
                 line.action("Remove"){confirm("Remove ${item.title} from My foods? The diary will stay unchanged.","Remove"){
                     db.writableDatabase.delete("library","title=?",arrayOf(item.title));list.dismiss();show()
                 }}
@@ -523,6 +651,17 @@ class Main:Activity(){
         history.forEach{(date,w)->page.action("$date     ·     ${w.pretty()} lb"){day=date;show()}}
     }
     fun settings(){
+        page.panel().apply{
+            label("Open Food Facts",18,mint,true)
+            val user=account?.user
+            if(user==null){
+                label("Search and scan without an account. Sign in to contribute missing products.",14,dim)
+                action("Sign in to OFF"){login{show()}}
+            }else{
+                label("Signed in as "+user,15,ink)
+                action("Sign out on this device"){account=null;show()}
+            }
+        }
         val form=page.panel()
         form.label("Daily goals",19,mint,true)
         val inputs=names.mapIndexed{i,s->
@@ -574,13 +713,14 @@ class Main:Activity(){
     }
     override fun onActivityResult(code:Int,result:Int,data:Intent?){
         super.onActivityResult(code,result,data)
-        if(code==30){
+        if(code==30 || code==32){
             revokeUriPermission(captureUri,Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            if(result==RESULT_OK)recognize(captureUri) else capture().delete()
+            if(result!=RESULT_OK)capture().delete() else if(code==32)readBarcode(captureUri) else recognize(captureUri)
             return
         }
         if(result!=RESULT_OK)return
         val uri=data?.data?:return
+        if(code==33){readBarcode(uri);return}
         if(code==31){recognize(uri);return}
         if(code==10){
             runCatching{requireNotNull(contentResolver.openOutputStream(uri,"wt")).bufferedWriter().use{it.write(db.backup())}}

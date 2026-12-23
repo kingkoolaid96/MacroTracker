@@ -21,3 +21,9 @@
 - Test on-device camera handoff, rotation during review, and images with glare or curved packaging.
 - Improve column detection and add cropping. Single-column English panels with gram weights are the initial target.
 - Consider optional builds for other CPU architectures.
+
+## Alpha 4
+
+- Test camera capture on curved packages and verify in-memory OFF login on a physical device. Monitor OFF migration away from its session endpoint.
+- Consider continuous scanning and an option to attach a barcode to an existing saved food.
+- The current OFF publishing flow only adds missing products. It does not correct existing listings or upload package photos.

@@ -1804,3 +1804,4 @@ License: BSD-3-clause
  OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF
  SUCH DAMAGE.
 
+ZXing core 3.5.3, Copyright ZXing authors. Apache License 2.0. https://github.com/zxing/zxing

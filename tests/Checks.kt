@@ -1,6 +1,7 @@
 import dev.koolaid.macrotracker.rewrite.*
 import kotlin.math.abs
 fun main(){
+    checkOff()
     val rice=Food("Dry brown rice",amount=245.0,values=listOf(370.0,7.5,77.0,2.7,null))
     check(abs(rice.value(0)!!-906.5)<0.0001)
     val half=rice.copy(amount=122.5)
@@ -35,4 +36,55 @@ Protein 8g""")
     check(missing.grams==null && missing.values==listOf(90.0,null,null,null,null))
     check(parseLabel("Total Carbohydrate 12g 4%\nProtein 7g").values[2]==12.0)
     println("Label, portion and nutrient checks passed")
+}
+
+fun checkOff(){
+    val code="3017620422003"
+    check(barcode("3017620422004")==null && barcode("00000000")==null)
+    check(barcode("0036000291452")=="036000291452")
+    for((type,number) in listOf(com.google.zxing.BarcodeFormat.EAN_13 to code,
+        com.google.zxing.BarcodeFormat.UPC_A to "036000291452",com.google.zxing.BarcodeFormat.EAN_8 to "96385074")){
+        val m=com.google.zxing.MultiFormatWriter().encode(number,type,560,140)
+        val pixels=IntArray(560*140){if(m[it%560,it/560])0xff000000.toInt() else -1}
+        check(decodeCode(pixels,560,140)==number)
+        val vertical=IntArray(pixels.size){pixels[(139-it%140)*560+it/140]}
+        check(decodeCode(vertical,140,560)==number)
+    }
+    val missing=Reply(404,org.json.JSONObject("""{"status":0,"status_verbose":"product not found"}"""))
+    val hit=Reply(200,org.json.JSONObject("""{"status":1,"product":{"code":"3017620422003","product_name":"Test","nutriments":{"energy-kcal_100g":301,"proteins_100g":7}}}"""))
+    var product=hit
+    var writes=0
+    val service=Off{path,form,cookie->
+        when(path){
+            "/cgi/session.pl"->{
+                check(form?.get("user_id")=="demo" && cookie==null)
+                Reply(200,org.json.JSONObject("""{"user_id":"demo"}"""),listOf("session=test; HttpOnly; Secure"))
+            }
+            "/cgi/product_jqm2.pl"->{
+                check(cookie=="session=test")
+                val post=checkNotNull(form)
+                check(post["code"]==code && post["serving_size"]=="50 g" && post["nutrition_data_per"]=="serving")
+                check(post["nutriment_energy-kcal"]=="135" && post["nutriment_proteins"]=="6.5")
+                check(post.keys.none{it in listOf("password","user_id","meal","weight","photo","nutriment_fiber")})
+                writes++
+                Reply(200,org.json.JSONObject("""{"status":1}"""))
+            }
+            else->{check(path.startsWith("/api/v2/product/$code.json?") && form==null && cookie==null);product}
+        }
+    }
+    val session=service.login("demo","fixture")
+    val food=Food("Test",base=50.0,amount=250.0,values=listOf(135.0,6.5,null,null,null),code=code)
+    check(service.find(code)?.food?.values==listOf(301.0,7.0,null,null,null))
+    check(!service.publish(food,session) && writes==0)
+    product=Reply(503,org.json.JSONObject())
+    check(runCatching{service.publish(food,session)}.isFailure && writes==0)
+    product=missing
+    check(service.find(code)==null && service.publish(food,session) && writes==1)
+    check(runCatching{Off{_,_,_->Reply(200,org.json.JSONObject())}.login("demo","invalid")}.isFailure)
+    System.getenv("OFF_SAMPLE")?.let{file->
+        val real=Off{_,_,_->Reply(200,org.json.JSONObject(java.io.File(file).readText()))}
+        check(real.find(code)?.food?.values?.first()==539.0)
+        println("Live OFF response parsed")
+    }
+    println("Barcode and simulated OFF checks passed")
 }

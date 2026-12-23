@@ -5,10 +5,11 @@ import android.database.sqlite.*
 import java.time.LocalDate
 import org.json.*
 
-class Diary(ctx:Context):SQLiteOpenHelper(ctx,"diary.db",null,2) {
+class Diary(ctx:Context):SQLiteOpenHelper(ctx,"diary.db",null,3) {
     override fun onCreate(db:SQLiteDatabase){
         db.execSQL("CREATE TABLE foods(id INTEGER PRIMARY KEY,day TEXT, title TEXT,meal TEXT,base REAL,amount REAL,unit INTEGER,kcal REAL,p REAL,c REAL,f REAL,fiber REAL)")
         createLibrary(db)
+        addBarcodes(db)
         db.execSQL("CREATE INDEX dates ON foods(day)")
         db.execSQL("CREATE TABLE weights(day TEXT PRIMARY KEY,lb REAL)")
         db.execSQL("CREATE TABLE settings(k TEXT PRIMARY KEY,v TEXT)")
@@ -18,8 +19,13 @@ class Diary(ctx:Context):SQLiteOpenHelper(ctx,"diary.db",null,2) {
         db.execSQL("CREATE UNIQUE INDEX foodNames ON library(title COLLATE NOCASE)")
     }
     override fun onUpgrade(db:SQLiteDatabase,a:Int,b:Int){
-        check(a==1 && b==2)
-        createLibrary(db)
+        check(a in 1..2 && b==3)
+        if(a==1)createLibrary(db)
+        addBarcodes(db)
+    }
+    private fun addBarcodes(db:SQLiteDatabase){
+        db.execSQL("ALTER TABLE library ADD COLUMN barcode TEXT")
+        db.execSQL("CREATE UNIQUE INDEX foodCodes ON library(barcode)")
     }
     fun set(k:String,v:String)=writableDatabase.execSQL("REPLACE INTO settings VALUES(?,?)", arrayOf(k,v))
     fun get(k:String,default:String)=readableDatabase.rawQuery("SELECT v FROM settings WHERE k=?",arrayOf(k)).use{ if(it.moveToFirst())it.getString(0) else default }
@@ -27,11 +33,12 @@ class Diary(ctx:Context):SQLiteOpenHelper(ctx,"diary.db",null,2) {
         val table=if(saved)"library" else "foods"
         val q=if(saved)"ORDER BY title COLLATE NOCASE" else if(day==null)"ORDER BY id DESC LIMIT 300" else "WHERE day=? ORDER BY id"
         return readableDatabase.rawQuery("SELECT * FROM $table $q",day?.let{arrayOf(it.toString())}).use{r->
-            buildList { while(r.moveToNext()) add(Food(r.getString(2),r.getString(3),r.getDouble(4),r.getDouble(5),r.getInt(6), List(5){if(r.isNull(7+it))null else r.getDouble(7+it)},r.getLong(0))) }
+            buildList { while(r.moveToNext()) add(Food(r.getString(2),r.getString(3),r.getDouble(4),r.getDouble(5),r.getInt(6), List(5){if(r.isNull(7+it))null else r.getDouble(7+it)},r.getLong(0),if(saved)r.getString(12).orEmpty() else "")) }
         }
     }
     fun save(day:LocalDate,f:Food,saved:Boolean=false){
         val row=ContentValues().apply {
+            if(saved && f.code.isNotEmpty()){require(barcode(f.code)==f.code);put("barcode",f.code)}
             if(f.id!=0L)put("id",f.id)
             put("day",day.toString());put("title",f.title);put("meal",f.meal)
             put("base",f.base);put("amount",f.amount);put("unit",f.unit)
@@ -64,13 +71,13 @@ class Diary(ctx:Context):SQLiteOpenHelper(ctx,"diary.db",null,2) {
         fun rows(table:String,size:Int,insert:(JSONArray)->Unit){
             val list=root.getJSONArray(table)
             writableDatabase.delete(table,null,null)
-            repeat(list.length()){ val row=list.getJSONArray(it);require(row.length()==size);insert(row) }
+            repeat(list.length()){ val row=list.getJSONArray(it);require(row.length()==size || (table=="library" && row.length()==13));insert(row) }
         }
         fun readFood(r:JSONArray,saved:Boolean){
             val f=Food(r.getString(2),r.getString(3),r.getDouble(4),r.getDouble(5),r.getInt(6),List(5){if(r.isNull(it+7))null else r.getDouble(it+7)})
             require(f.title.isNotBlank() && f.values[0]!=null && f.values.filterNotNull().all{it>=0 && it.isFinite()})
             require(f.value(0)!!.isFinite())
-            save(LocalDate.parse(r.getString(1)),f,saved)
+            save(LocalDate.parse(r.getString(1)),if(saved && !r.isNull(12))f.copy(code=r.getString(12)) else f,saved)
         }
         rows("foods",12){readFood(it,false)}
         if(root.has("library"))rows("library",12){readFood(it,true)}

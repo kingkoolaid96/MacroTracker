@@ -28,7 +28,7 @@ See [follow-up items](FOLLOW_UP.md).
 
 ## Scan a nutrition label (Alpha 3)
 
-Open **Add food → Scan nutrition label**. Take a close-up with the system camera or choose an existing photo. Use one upright English nutrition column and include its serving size. Tap the preview to enlarge it. Give the food a name and check grams, calories, protein, carbs, fat and fiber. Unknown values stay blank. Check decimals carefully. This version expects a serving weight in grams and does not convert liquid volumes.
+Open **Add food → Scan label**. Take a close-up with the system camera or choose an existing photo. Use one upright English nutrition column and include its serving size. Tap the preview to enlarge it. Give the food a name and check grams, calories, protein, carbs, fat and fiber. Unknown values stay blank. Check decimals carefully. This version expects a serving weight in grams and does not convert liquid volumes.
 
 **Save food** stores a reusable food under **Add food → My foods**. Clear **Also log this portion in the diary** to save without eating it. Replacing a saved name does not change past entries. New backups include saved foods. Restoring an older backup without a food library leaves saved foods alone.
 
@@ -37,3 +37,14 @@ OCR runs locally. The app grants the system camera access to a temporary photo a
 This APK targets ARM64 Android phones. The build needs curl, unzip and sha256sum. The first build downloads checksum-pinned Tesseract4Android and English tessdata_fast via ocr.sh. Bundling these adds about 5 MB and enables offline recognition without Play Services, a server or a separate model download. See THIRD_PARTY.txt.
 
 For device testing, scan in airplane mode, correct a value and save without logging. Reopen My foods and log half a serving. Verify that the diary shows half of each saved nutrient. Export and restore a backup and check My foods.
+
+## Barcodes and Open Food Facts (Alpha 4)
+
+- **Add food → Scan barcode** opens the camera, an existing photo or manual number entry. Photograph one entire UPC or EAN code with space on both sides. ZXing decodes it on the phone. Type UPC-A, EAN-8, EAN-13 or GTIN-14 numbers including the check digit. For UPC-E, use the camera or enter the expanded UPC-A.
+- My foods is checked first, even offline. A miss sends the barcode to Open Food Facts (OFF). No login is required. Verify the product and its per-100-g values. Check units carefully on liquids. Save it for the next scan. Clear the logging checkbox to save without adding calories to the diary.
+- For missing products, scan the English nutrition panel or enter label values manually. If the lookup failed, save locally and retry later from **My foods → Check OFF / contribute**. A barcode can also be saved from a manual lookup.
+- **Settings → Sign in to OFF** accepts an existing OFF username and password. Credentials go directly to OFF over HTTPS. The returned session is held only in activity memory. Rotation or closing the activity can clear it. Signing out locally drops the session on this device. No OFF credentials are included in backups.
+- **Review contribution** checks for an existing product. Only missing products are eligible. Confirm the barcode, English name, serving weight and each known nutrient against the packaging. **Publish to OFF** submits these fields and an edit comment publicly under your account. Photos, portion eaten, diary, weight and goals are excluded. The app rechecks for an existing product before posting. There is no automatic publishing or retry. If the result is uncertain, verify the public listing first.
+- Backups preserve saved barcodes. Old backups remain importable. Export a backup before upgrading.
+
+The build fetches checksum-pinned ZXing Core 3.5.3 (Apache 2.0) for local decoding without Google Play Services. The org.json jar is only for JVM tests. Barcode tests generate UPC and EAN images and rotate them. OFF tests use simulated HTTP responses without submitting data. For phone testing, try a known barcode twice, using airplane mode on the second scan. Then save an unknown item locally without publishing.

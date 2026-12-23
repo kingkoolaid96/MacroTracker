@@ -34,7 +34,7 @@ class CaptureProvider:ContentProvider(){
     override fun update(uri:Uri,v:ContentValues?,s:String?,a:Array<out String>?)=0
 }
 
-fun Context.readLabel(uri:Uri):Pair<Bitmap,String>{
+fun Context.photoBitmap(uri:Uri):Bitmap{
     fun stream()=requireNotNull(contentResolver.openInputStream(uri))
     val opts=BitmapFactory.Options().apply{inJustDecodeBounds=true}
     stream().use{BitmapFactory.decodeStream(it,null,opts)}
@@ -48,6 +48,10 @@ fun Context.readLabel(uri:Uri):Pair<Bitmap,String>{
     val degrees=when(orientation){6->90f;3->180f;8->270f;else->0f}
     val image=Bitmap.createBitmap(raw,0,0,raw.width,raw.height,Matrix().apply{postRotate(degrees)},true)
     if(image!==raw)raw.recycle()
+    return image
+}
+fun Context.readLabel(uri:Uri):Pair<Bitmap,String>{
+    val image=photoBitmap(uri)
     val dir=File(filesDir,"tessdata").apply{mkdirs()}
     val model=File(dir,"eng.traineddata")
     if(model.length()!=4113088L){
