@@ -25,3 +25,15 @@ The test keystore is local to the build machine. It is for testing only. Android
 4. With internet enabled, try both food sources. Review per-100-g data before saving.
 
 See [follow-up items](FOLLOW_UP.md).
+
+## Scan a nutrition label (Alpha 3)
+
+Open **Add food → Scan nutrition label**. Take a close-up with the system camera or choose an existing photo. Use one upright English nutrition column and include its serving size. Tap the preview to enlarge it. Give the food a name and check grams, calories, protein, carbs, fat and fiber. Unknown values stay blank. Check decimals carefully. This version expects a serving weight in grams and does not convert liquid volumes.
+
+**Save food** stores a reusable food under **Add food → My foods**. Clear **Also log this portion in the diary** to save without eating it. Replacing a saved name does not change past entries. New backups include saved foods. Restoring an older backup without a food library leaves saved foods alone.
+
+OCR runs locally. The app grants the system camera access to a temporary photo and deletes that file after processing. Existing photos remain in place. Photos are excluded from the database and backups.
+
+This APK targets ARM64 Android phones. The build needs curl, unzip and sha256sum. The first build downloads checksum-pinned Tesseract4Android and English tessdata_fast via ocr.sh. Bundling these adds about 5 MB and enables offline recognition without Play Services, a server or a separate model download. See THIRD_PARTY.txt.
+
+For device testing, scan in airplane mode, correct a value and save without logging. Reopen My foods and log half a serving. Verify that the diary shows half of each saved nutrient. Export and restore a backup and check My foods.

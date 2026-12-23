@@ -244,9 +244,67 @@ class Main:Activity(){
             }
         }.show()
     }
-    fun edit(f:Food,quick:Boolean=false){
+    fun scanMenu(){
+        AlertDialog.Builder(this).setTitle("Scan nutrition label")
+            .setMessage("Fill the frame with one English nutrition panel. Include the serving weight and calories. Keep it upright and avoid glare. Photos are read on this device.")
+            .setPositiveButton("Camera"){_,_->takeLabel()}
+            .setNeutralButton("Choose photo"){_,_->
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT).apply{
+                    addCategory(Intent.CATEGORY_OPENABLE);type="image/*"
+                },31)
+            }.setNegativeButton("Cancel",null).show()
+    }
+    fun takeLabel(){
+        runCatching{
+            capture().delete()
+            startActivityForResult(Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply{
+                putExtra(android.provider.MediaStore.EXTRA_OUTPUT,captureUri)
+                clipData=ClipData.newRawUri("Nutrition label",captureUri)
+                addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            },30)
+        }.onFailure{toast("Camera unavailable. Choose a photo instead.")}
+    }
+    fun recognize(uri:android.net.Uri){
+        val spinner=AlertDialog.Builder(this).setTitle("Reading nutrition label…")
+            .setView(ProgressBar(this)).setNegativeButton("Cancel",null).show()
+        thread{
+            val result=runCatching{applicationContext.readLabel(uri)}
+            if(uri==captureUri)capture().delete()
+            runOnUiThread{
+                if(isDestroyed || isFinishing || !spinner.isShowing)return@runOnUiThread
+                spinner.dismiss()
+                result.onSuccess{(picture,text)->
+                    val label=parseLabel(text)
+                    edit(Food("",meal,label.grams?:0.0,1.0,2,label.values),photo=picture,scan=label)
+                }.onFailure{
+                    AlertDialog.Builder(this).setMessage("Couldn’t read this photo. Try a clear close-up of the label.")
+                        .setPositiveButton("Try again"){_,_->scanMenu()}
+                        .setNegativeButton("Enter manually"){_,_->edit(Food("",meal))}.show()
+                }
+            }
+        }
+    }
+    fun edit(f:Food,quick:Boolean=false,photo:Bitmap?=null,scan:Label?=null){
         val form=stack()
         form.setPadding(px(18),px(4),px(18),px(14))
+        if(photo!=null && scan!=null){
+            val warning=when{
+                scan.ambiguous->"Multiple columns detected. Enter values for one column below."
+                scan.values.all{it==null}->"No values recognized. Retake the photo or fill in the fields."
+                scan.grams==null->"Check values and enter the missing serving weight in grams."
+                else->"Check the serving weight and each number against the photo before saving."
+            }
+            form.label(warning,15,gold,true)
+            val picture=ImageView(this).apply{
+                setImageBitmap(photo);adjustViewBounds=true;maxHeight=px(170)
+                contentDescription="Nutrition label. Tap to enlarge."
+                setOnClickListener{maxHeight=if(maxHeight==px(170))px(1600) else px(170);requestLayout()}
+            }
+            form.put(picture,8)
+            form.action("Retake or choose another photo"){
+                (form.tag as? AlertDialog)?.dismiss();scanMenu()
+            }
+        }
         var selected=f.meal
         val picker=form.action("Meal   ·   $selected   ▾"){}
         picker.setOnClickListener{selectMeal(selected){selected=it;picker.text="Meal   ·   $it   ▾"}}
@@ -258,7 +316,7 @@ class Main:Activity(){
         val unit=amountRow.choice(listOf("grams","ounces","servings"),f.unit)
         val preview=form.label("",17,mint,true)
         val details=stack()
-        val simple=f.values[0]!=null && !quick
+        val simple=f.values[0]!=null && !quick && scan==null
         if(simple){
             val toggle=form.action("Edit nutrition facts  ▾"){}
             details.visibility=View.GONE
@@ -272,7 +330,7 @@ class Main:Activity(){
         val info=details.label("Nutrition per serving",17,ink,true)
         val help=details.label("Use the serving weight on the label. For values per 100 g, leave this at 100.",13,dim)
         val basisLabel=details.label("Serving weight (g)",14,dim)
-        val basis=details.field("Grams",f.base.toString().removeSuffix(".0"))
+        val basis=details.field("Grams",if(f.base<=0)"" else f.base.toString().removeSuffix(".0"))
         if(quick)listOf(titleLabel,title,portion,amountRow,info,help,basisLabel,basis,preview).forEach{it.visibility=View.GONE}
         val fields=names.mapIndexed{i,s->
             if(!quick || i==0){
@@ -302,10 +360,13 @@ class Main:Activity(){
             override fun onNothingSelected(p:AdapterView<*>?){}
         }
         update()
-        val heading=when{quick->"Quick calories";f.id!=0L->"Edit food";else->"Add food"}
+        val heading=when{scan!=null->"Check label";quick->"Quick calories";f.id!=0L->"Edit food";else->"Add food"}
+        val logNow=CheckBox(this).apply{text="Also log this portion in the diary";isChecked=true}
+        if(scan!=null)form.addView(logNow,1)
         val dialog=AlertDialog.Builder(this).setTitle(heading+" · "+day.format(DateTimeFormatter.ofPattern("MMM d")))
             .setView(ScrollView(this).apply{addView(form)}).setNegativeButton("Cancel",null)
-            .setPositiveButton(if(f.id==0L)"Log" else "Save",null).apply{if(f.id!=0L)setNeutralButton("Delete",null)}.show()
+            .setPositiveButton(if(scan!=null)"Save food" else if(f.id==0L)"Log" else "Save",null).apply{if(f.id!=0L)setNeutralButton("Delete",null)}.show()
+        form.tag=dialog
         if(quick){
             fields[0]?.requestFocus()
             dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
@@ -324,7 +385,18 @@ class Main:Activity(){
                 return@setOnClickListener invalid(v,"Enter a number of zero or more")}
             val item=Food(title.str(),selected,b,a,unit.selectedItemPosition,fields.map{it?.num()},f.id)
             if(names.indices.any{item.value(it)?.isFinite()==false}){toast("Portion too large");return@setOnClickListener}
-            db.save(day,item);meal=item.meal;dialog.dismiss();show(0)
+            fun commit(){
+                db.transaction{
+                    if(scan!=null)db.save(day,item.copy(amount=1.0,unit=2),true)
+                    if(logNow.isChecked)db.save(day,item)
+                }
+                meal=item.meal;dialog.dismiss()
+                if(scan!=null)toast(if(logNow.isChecked)"Saved and logged" else "Saved to My foods")
+                show(if(logNow.isChecked)0 else 1)
+            }
+            if(scan!=null && db.foods(null,true).any{it.title.equals(item.title,true)})
+                confirm("Replace the saved food named ${item.title}? Earlier diary entries stay unchanged.","Replace"){commit()}
+            else commit()
         }
         if(f.id!=0L)dialog.getButton(-3).setOnClickListener{
             confirm("Remove ${f.title} from $day?","Delete"){
@@ -335,11 +407,28 @@ class Main:Activity(){
     fun food(){
         val picker=page.action("Meal   ·   $meal   ▾"){}
         picker.setOnClickListener{selectMeal(meal){meal=it;picker.text="Meal   ·   $meal   ▾"}}
+        page.action("Scan nutrition label",true){scanMenu()}
         page.row().apply{
-            action("Enter manually",true){edit(Food("",meal))}
+            action("Enter manually"){edit(Food("",meal))}
             action("Quick calories"){quick()}
         }
         val recent=db.foods(null).filter{it.title!="Quick calories"}.distinctBy{it.title.lowercase()}.take(25)
+        val saved=db.foods(null,true)
+        if(saved.isNotEmpty())page.action("My foods  ·  ${saved.size} saved"){
+            val foods=stack()
+            val list=AlertDialog.Builder(this).setTitle("My foods").setView(ScrollView(this).apply{addView(foods)})
+                .setNegativeButton("Close",null).show()
+            saved.forEach{item->
+                val line=foods.row()
+                val choose=line.action(item.title+" · "+item.values[0]!!.pretty()+" kcal / "+item.base.pretty()+" g"){
+                    list.dismiss();edit(item.copy(meal=meal,id=0))
+                }
+                (choose.layoutParams as LinearLayout.LayoutParams).weight=3f
+                line.action("Remove"){confirm("Remove ${item.title} from My foods? The diary will stay unchanged.","Remove"){
+                    db.writableDatabase.delete("library","title=?",arrayOf(item.title));list.dismiss();show()
+                }}
+            }
+        }
         val mode=page.row()
         val history=page.panel()
         val search=page.panel()
@@ -485,12 +574,18 @@ class Main:Activity(){
     }
     override fun onActivityResult(code:Int,result:Int,data:Intent?){
         super.onActivityResult(code,result,data)
+        if(code==30){
+            revokeUriPermission(captureUri,Intent.FLAG_GRANT_WRITE_URI_PERMISSION or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            if(result==RESULT_OK)recognize(captureUri) else capture().delete()
+            return
+        }
         if(result!=RESULT_OK)return
         val uri=data?.data?:return
+        if(code==31){recognize(uri);return}
         if(code==10){
             runCatching{requireNotNull(contentResolver.openOutputStream(uri,"wt")).bufferedWriter().use{it.write(db.backup())}}
                 .onSuccess{toast("Backup saved")}.onFailure{toast("Could not write backup")}
-        } else if(code==11)confirm("Replace all Mark II entries, weights and goals? Export a backup first.","Restore"){
+        } else if(code==11)confirm("Replace diary, weights, goals and any saved foods included in this backup? Export a backup first.","Restore"){
             runCatching{db.restore(requireNotNull(contentResolver.openInputStream(uri)).bufferedReader().use{it.readText()})}
                 .onSuccess{toast("Restored");show(0)}.onFailure{toast("Restore failed. Diary unchanged.")}
         }

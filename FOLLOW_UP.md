@@ -15,3 +15,9 @@
 - Add a Mark I importer after validating against a real export. Never replace the original database.
 - Consider separate saved recipes and an option to copy individual meal groups.
 - Establish a stable release signing process before distributing production builds.
+
+## Scanner
+
+- Test on-device camera handoff, rotation during review, and images with glare or curved packaging.
+- Improve column detection and add cropping. Single-column English panels with gram weights are the initial target.
+- Consider optional builds for other CPU architectures.
