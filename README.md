@@ -9,7 +9,13 @@ Native Kotlin and Android SQLite. The test application ID is `dev.koolaid.macrot
 - **Weight** stores one measurement per date in pounds. The chart covers today and the previous 29 calendar days. The average in lb/week uses a straight line fitted to all weigh-ins in that window, with actual dates for spacing. The separate total below the form covers the last 30 entries. Select a history entry to correct or delete it.
 - **Settings** changes goals, nutrient order and fiber visibility. Export readable JSON to a private location before uninstalling or changing builds. Restore replaces all Mark II data in one transaction. Mark I files are unsupported.
 
-Data stays on the device unless exported or an online search is requested. Search sends the query to [Open Food Facts](https://world.openfoodfacts.org/data) (ODbL) or [USDA FoodData Central](https://fdc.nal.usda.gov/). USDA requires your own API key in Settings. The key is kept in activity memory and excluded from backups. Check serving units on labels, especially liquids. No tracking SDKs or background sync.
+Data stays on the device unless exported or an online search is requested. Search sends the query to [Open Food Facts](https://world.openfoodfacts.org/data) (ODbL) or [USDA FoodData Central](https://fdc.nal.usda.gov/). USDA requires your own API key in Settings. Save the key once in Settings. Android Keystore protects it on this device across restarts and in-place updates. It is excluded from diary backups. Use Remove key to forget it. Clearing app storage or uninstalling removes local data. Check serving units on labels, especially liquids. No tracking SDKs or background sync.
+
+## Android updates
+
+On launch and from Settings → Updates, the app checks the public GitHub release tagged `macrotracker-ii`. No diary contents or credentials are sent to GitHub. No service, scheduled polling or automatic installs. Allow installs from this app if prompted, then tap Download update again. Android asks before replacing the app. To retry after cancellation, return to Settings. Never uninstall to work around an update failure.
+
+Maintainers: reserve this release for Mark II. Publish exactly one uploaded asset `MacroTracker-II-<versionCode>.apk` with the GitHub SHA-256 digest. Keep the channel tag, use a strictly increasing decimal Android version code, and sign with the existing Mark II key outside Git. Do not use a temporary test key. Verify the public metadata, download, certificate and installed version. A missing channel is shown separately from a current version. Legacy tags are not considered.
 
 ## Build a test APK
 

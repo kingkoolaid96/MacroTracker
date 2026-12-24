@@ -8,7 +8,8 @@
 - The selected day stays open across midnight. Tap Back to today to return to the current date.
 - The weight chart shows the last 30 measurements. Add axis labels and longer ranges.
 - Large histories could benefit from paging. Import and export currently run on the UI thread.
-- USDA credentials are session-only and may need re-entry after rotation.
+- Check narrow navigation labels at high font scales and revisit the existing onBackPressed and scaledDensity deprecation warnings later.
+- Recheck live GitHub delivery after the Mark II channel is published. Older builds need one manual update. Consider cleaning old verified download files in a future release; Android may evict cache contents.
 
 ## Later work
 

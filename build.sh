@@ -13,13 +13,17 @@ source ocr.sh
 fetch build/zxing.jar https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar 8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82
 # org.json is only used for JVM tests. Android has its own implementation.
 fetch build/json.jar https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar 3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed
-compile -classpath "$stdlib:build/zxing.jar:build/json.jar" src/Barcode.kt src/Off.kt src/Model.kt src/Label.kt src/Search.kt tests/SearchChecks.kt tests/Checks.kt -d build/tests.jar
+compile -classpath "$stdlib:build/zxing.jar:build/json.jar" src/Barcode.kt src/Off.kt src/Model.kt src/Label.kt src/Search.kt src/Releases.kt tests/UpdateChecks.kt tests/SearchChecks.kt tests/Checks.kt -d build/tests.jar
 java -cp "build/tests.jar:$stdlib:build/zxing.jar:build/json.jar" ChecksKt
 java -cp "build/tests.jar:$stdlib:build/json.jar" SearchChecksKt
-compile -classpath "$platform:$stdlib:build/ocr/classes.jar:build/zxing.jar" src/*.kt -d build/app.jar
+java -cp "build/tests.jar:$stdlib:build/json.jar" UpdateChecksKt
+mkdir -p build/generated build/rclasses
 "$tools/aapt2" compile --dir res -o build/resources.zip
-"$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml -o build/unsigned.apk build/resources.zip
-"$tools/d8" --min-api 26 --lib "$platform" --output build build/app.jar "$stdlib" build/ocr/classes.jar build/zxing.jar
+"$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml --java build/generated -o build/unsigned.apk build/resources.zip
+javac --release 8 -classpath "$platform" -d build/rclasses build/generated/dev/koolaid/macrotracker/rewrite/R.java
+jar cf build/resources.jar -C build/rclasses .
+compile -classpath "$platform:$stdlib:build/ocr/classes.jar:build/zxing.jar:build/resources.jar" src/*.kt -d build/app.jar
+"$tools/d8" --min-api 26 --lib "$platform" --output build build/resources.jar build/app.jar "$stdlib" build/ocr/classes.jar build/zxing.jar
 (cd build && zip -q unsigned.apk classes.dex lib/arm64-v8a/*.so assets/*)
 "$tools/zipalign" -f 4 build/unsigned.apk build/aligned.apk
 key="${HOME}/.android/macrotracker-test.keystore"

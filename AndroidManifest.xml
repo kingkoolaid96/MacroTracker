@@ -1,7 +1,8 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.koolaid.macrotracker.rewrite" android:versionCode="8" android:versionName="2.0.0-alpha8">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.koolaid.macrotracker.rewrite" android:versionCode="10" android:versionName="2.0.0-alpha10">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.INTERNET"/>
- <application android:extractNativeLibs="true" android:enableOnBackInvokedCallback="false" android:label="MacroTracker II" android:icon="@drawable/sun" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="false">
+ <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+ <application android:extractNativeLibs="true" android:enableOnBackInvokedCallback="false" android:label="MacroTracker II" android:icon="@drawable/sun" android:theme="@style/Meadow" android:allowBackup="false" android:usesCleartextTraffic="false">
   <provider android:name=".CaptureProvider" android:authorities="dev.koolaid.macrotracker.rewrite.capture" android:exported="false" android:grantUriPermissions="true"/>
   <activity android:name=".Main" android:exported="true" android:windowSoftInputMode="adjustResize">
    <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>

@@ -1,0 +1,30 @@
+<resources>
+    <color name="sunmeadow_sky">#112548</color>
+    <color name="sunmeadow_grass">#20806A</color>
+    <color name="sunmeadow_cloud">#354F77</color>
+    <color name="sunmeadow_sun">#FFF2BB</color>
+    <color name="sunmeadow_action">#A9D681</color>
+    <color name="sunmeadow_pressed">#97C570</color>
+    <color name="sunmeadow_selected">#38462E</color>
+    <color name="sunmeadow_focus">#84CCFF</color>
+    <color name="sunmeadow_canvas">#181916</color>
+    <color name="sunmeadow_ink">#F5EFE2</color>
+    <color name="sunmeadow_muted">#BDB5A7</color>
+    <color name="sunmeadow_divider">#363830</color>
+    <color name="sunmeadow_protein">#70BCFF</color>
+    <color name="sunmeadow_carbs">#9AE677</color>
+    <color name="sunmeadow_fat">#FFD06F</color>
+    <color name="sunmeadow_fiber">#C7A6FF</color>
+    <color name="sunmeadow_success">#83E6B3</color>
+    <color name="sunmeadow_warning">#FFD06F</color>
+    <color name="sunmeadow_error">#FF939F</color>
+    <color name="sunmeadow_info">#84CCFF</color>
+    <color name="sunmeadow_surface">#24251F</color>
+    <color name="sunmeadow_on_action">#1F2918</color>
+    <color name="sunmeadow_hills">#104739</color>
+    <color name="sunmeadow_protein_text">#70BCFF</color>
+    <color name="sunmeadow_carbs_text">#9AE677</color>
+    <color name="sunmeadow_fat_text">#FFD06F</color>
+    <color name="sunmeadow_fiber_text">#C7A6FF</color>
+    <color name="sunmeadow_calories">#FFD080</color>
+</resources>

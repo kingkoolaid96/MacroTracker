@@ -1,0 +1,25 @@
+<resources>
+    <style name="Meadow" parent="android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/sunmeadow_canvas</item>
+        <item name="android:colorBackground">@color/sunmeadow_canvas</item>
+        <item name="android:colorAccent">@color/sunmeadow_action</item>
+        <item name="android:colorControlActivated">@color/sunmeadow_focus</item>
+        <item name="android:colorControlNormal">@color/sunmeadow_muted</item>
+        <item name="android:colorError">@color/sunmeadow_error</item>
+        <item name="android:textColorPrimary">@color/sunmeadow_ink</item>
+        <item name="android:textColorSecondary">@color/sunmeadow_muted</item>
+        <item name="android:textColorHint">@color/sunmeadow_muted</item>
+        <item name="android:statusBarColor">@color/sunmeadow_canvas</item>
+        <item name="android:navigationBarColor">@color/sunmeadow_surface</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:forceDarkAllowed">false</item>
+        <item name="android:alertDialogTheme">@style/MeadowDialog</item>
+    </style>
+    <style name="MeadowDialog" parent="android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@color/sunmeadow_action</item>
+        <item name="android:colorBackground">@color/sunmeadow_surface</item>
+        <item name="android:textColorPrimary">@color/sunmeadow_ink</item>
+        <item name="android:textColorSecondary">@color/sunmeadow_muted</item>
+    </style>
+</resources>

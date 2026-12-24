@@ -9,7 +9,7 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class WeightChart(context: Context, private val points: List<Pair<LocalDate, Double>>,
-                  today: LocalDate) : View(context) {
+                  today: LocalDate, private val palette: Meadow) : View(context) {
     private val start = today.minusDays(TREND_DAYS - 1L)
     private val dates = DateTimeFormatter.ofPattern("MMM d", Locale.US)
     private val dp = resources.displayMetrics.density
@@ -37,9 +37,9 @@ class WeightChart(context: Context, private val points: List<Pair<LocalDate, Dou
         pen.strokeWidth = dp
         labels.forEachIndexed { i, label ->
             val y = top + (bottom - top) * i / 2
-            pen.color = soft
+            pen.color = palette.divider
             canvas.drawLine(left, y, right, y, pen)
-            pen.color = dim
+            pen.color = palette.dim
             canvas.drawText(label, 0f, y - (pen.ascent() + pen.descent()) / 2, pen)
         }
         val baseline = height - pen.descent()
@@ -47,14 +47,14 @@ class WeightChart(context: Context, private val points: List<Pair<LocalDate, Dou
         canvas.drawText("Today", right - pen.measureText("Today"), baseline, pen)
 
         pen.strokeWidth = 2 * dp
-        pen.color = accent
+        pen.color = palette.labels[1]
         var prevX = 0f
         var prevY = 0f
         points.forEachIndexed { i, (date, weight) ->
             val x = left + (right - left) * (date.toEpochDay() - start.toEpochDay()) / (TREND_DAYS - 1)
             val y = center - (bottom - top) * ((weight - mid) / range).toFloat()
             if (i > 0) canvas.drawLine(prevX, prevY, x, y, pen)
-            if (i == points.lastIndex) pen.color = gold
+            if (i == points.lastIndex) pen.color = palette.gold
             canvas.drawCircle(x, y, (if (i == points.lastIndex) 4 else 2) * dp, pen)
             prevX = x
             prevY = y

@@ -16,15 +16,17 @@ fun Context.capture()=File(cacheDir,"label.jpg")
 // Grant the camera access to a single temporary file, never the diary.
 class CaptureProvider:ContentProvider(){
     override fun onCreate()=true
-    override fun getType(uri:Uri)="image/jpeg"
+    override fun getType(uri:Uri)=if(uri==captureUri)"image/jpeg" else apkMime
     override fun openFile(uri:Uri,mode:String):ParcelFileDescriptor{
-        require(uri==captureUri)
+        if(uri!=captureUri){
+            require(mode=="r")
+            return ParcelFileDescriptor.open(updateFile(context!!.cacheDir,uri),ParcelFileDescriptor.MODE_READ_ONLY)
+        }
         return ParcelFileDescriptor.open(context!!.capture(),ParcelFileDescriptor.parseMode(mode))
     }
     override fun query(uri:Uri,p:Array<out String>?,s:String?,a:Array<out String>?,o:String?):MatrixCursor{
-        require(uri==captureUri)
         val keys=p?.toList()?:listOf(OpenableColumns.DISPLAY_NAME,OpenableColumns.SIZE)
-        val file=context!!.capture()
+        val file=if(uri==captureUri)context!!.capture() else updateFile(context!!.cacheDir,uri)
         return MatrixCursor(keys.toTypedArray()).apply{
             addRow(keys.map{when(it){OpenableColumns.DISPLAY_NAME->file.name;OpenableColumns.SIZE->file.length();else->null}})
         }
