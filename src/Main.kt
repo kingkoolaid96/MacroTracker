@@ -68,6 +68,37 @@ class Main:Activity(){
         it.isSingleLine=true;it.hint=hintText;it.setText(s);it.setTextColor(ink);it.setHintTextColor(dim)
         it.setSelectAllOnFocus(number);it.minHeight=px(48);it.textSize=16f;put(it,4)
     }
+    fun LinearLayout.numberRow(caption: String, hint: String, value: String): EditText {
+        val row = stack(true)
+        row.setPadding(px(12), px(3), px(12), px(3))
+        put(row, 8)
+        val title = row.label(caption, 15, ink, true)
+        val input = row.field(hint, value).apply {
+            id = View.generateViewId()
+            background = null
+            setPadding(0, 0, 0, 0)
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setTextColor(ink)
+            setHintTextColor(dim)
+        }
+        title.labelFor = input.id
+        fun highlight(active: Boolean) {
+            row.background = shape(if (active) soft else bg, 12).apply {
+                setStroke(px(if (active) 2 else 1), if (active) mint else soft)
+            }
+            title.setTextColor(if (active) mint else ink)
+        }
+        highlight(input.hasFocus())
+        input.setOnFocusChangeListener { _, focused -> highlight(focused) }
+        row.setOnClickListener {
+            input.requestFocus()
+            input.selectAll()
+            getSystemService(android.view.inputmethod.InputMethodManager::class.java)
+                .showSoftInput(input, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT)
+        }
+        return input
+    }
+    fun nutrientCaption(i: Int) = names[i] + if (i == 0) " (kcal)" else " (g)"
     fun LinearLayout.choice(options:List<String>,selected:Int=0)=Spinner(this@Main).also{
         it.adapter=ArrayAdapter(this@Main,android.R.layout.simple_spinner_dropdown_item,options)
         it.setSelection(selected);it.minimumHeight=px(48);put(it,4)
@@ -447,14 +478,14 @@ class Main:Activity(){
         form.put(details)
         val info=details.label("Nutrition per serving",17,ink,true)
         val help=details.label("Use the serving weight on the label. For values per 100 g, leave this at 100.",13,dim)
-        val basisLabel=details.label("Serving weight (g)",14,dim)
-        val basis=details.field("Grams",if(f.base<=0)"" else f.base.toString().removeSuffix(".0"))
-        if(quick)listOf(titleLabel,title,portion,amountRow,info,help,basisLabel,basis,preview).forEach{it.visibility=View.GONE}
-        val fields=names.mapIndexed{i,s->
-            if(!quick || i==0){
-                details.label(if(i==0)"Calories (kcal)" else "$s (g)",14,colors[i])
-                details.field(if(i==0)"Required" else "Optional",f.values[i]?.toString()?.removeSuffix(".0")?:"")
-            }else null
+        val basis=details.numberRow("Serving weight (g)", "Grams",
+            if(f.base<=0)"" else f.base.toString().removeSuffix(".0"))
+        if(quick)listOf(titleLabel,title,portion,amountRow,info,help,basis.parent as View,preview).forEach{it.visibility=View.GONE}
+        val fields=names.indices.map { i ->
+            if (!quick || i == 0) {
+                details.numberRow(nutrientCaption(i), if (i == 0) "Required" else "Optional",
+                    f.values[i]?.toString()?.removeSuffix(".0") ?: "")
+            } else null
         }
         fun update(){
             val amount=qty.num()?:0.0
@@ -673,8 +704,7 @@ class Main:Activity(){
         val form=page.panel()
         form.label("Daily goals",19,mint,true)
         val inputs=names.mapIndexed{i,s->
-            form.label(s+if(i==0)" (kcal)" else " (g)",14,colors[i])
-            form.field(s,db.get(s,defaults[i]))
+            form.numberRow(nutrientCaption(i), "Goal", db.get(s,defaults[i]))
         }
         val fiber=CheckBox(this).apply{text="Show fiber";isChecked=db.get("fiber","true")=="true"}
         form.put(fiber)
