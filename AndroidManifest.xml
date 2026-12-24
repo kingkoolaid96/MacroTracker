@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.koolaid.macrotracker.rewrite" android:versionCode="6" android:versionName="2.0.0-alpha6">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.koolaid.macrotracker.rewrite" android:versionCode="7" android:versionName="2.0.0-alpha7">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <application android:extractNativeLibs="true" android:enableOnBackInvokedCallback="false" android:label="MacroTracker II" android:icon="@drawable/sun" android:theme="@android:style/Theme.Material.NoActionBar" android:allowBackup="false" android:usesCleartextTraffic="false">
