@@ -57,9 +57,9 @@ fun checkOff(){
     var writes=0
     val service=Off{path,form,cookie->
         when(path){
-            "/cgi/session.pl"->{
-                check(form?.get("user_id")=="demo" && cookie==null)
-                Reply(200,org.json.JSONObject("""{"user_id":"demo"}"""),listOf("session=test; HttpOnly; Secure"))
+            "/cgi/auth.pl"->{
+                check(form==mapOf("body" to "1","user_id" to "demo","password" to "fixture") && cookie==null)
+                Reply(200,org.json.JSONObject("""{"status":1,"user_id":"demo"}"""),listOf("session=test; HttpOnly; Secure"))
             }
             "/cgi/product_jqm2.pl"->{
                 check(cookie=="session=test")
@@ -74,6 +74,12 @@ fun checkOff(){
         }
     }
     val session=service.login("demo","fixture")
+    check(session.user=="demo")
+    for((http,status,cookies) in listOf(Triple(403,0,emptyList()),Triple(200,0,listOf("session=fake")),
+        Triple(200,1,emptyList()),Triple(200,1,listOf("session=; Path=/")),Triple(503,1,listOf("session=fake")))){
+        val fake=Off{_,_,_->Reply(http,org.json.JSONObject().put("status",status).put("user_id","demo"),cookies)}
+        check(runCatching{fake.login("demo","fixture")}.isFailure)
+    }
     val food=Food("Test",base=50.0,amount=250.0,values=listOf(135.0,6.5,null,null,null),code=code)
     check(service.find(code)?.food?.values==listOf(301.0,7.0,null,null,null))
     check(!service.publish(food,session) && writes==0)

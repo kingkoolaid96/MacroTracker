@@ -5,6 +5,7 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.net.URLEncoder
 
+class SignInFailure(val notice:String):Exception()
 class OffSession(val user:String, val cookie:String)
 class Reply(val http:Int,val json:JSONObject,val cookies:List<String> = emptyList())
 class Product(val name:String, val food:Food?)
@@ -26,6 +27,14 @@ private fun sendOff(path:String,form:Map<String,String>?,cookie:String?):Reply{
             c.outputStream.use{it.write(body)}
         }
         val status=c.responseCode
+        if(path=="/cgi/auth.pl" && status!=200){
+            when(status){
+                401,403->if(c.contentType?.startsWith("application/json",true)==true)
+                    return Reply(status,JSONObject(requireNotNull(c.errorStream).bufferedReader().use{it.readText()}))
+                429->throw SignInFailure("Too many Open Food Facts requests. Try again later.")
+            }
+            throw SignInFailure("Open Food Facts sign-in unavailable (HTTP $status). Try again later.")
+        }
         val stream=if(status==404)c.errorStream else if(status==200)c.inputStream else error("Request failed")
         val json=requireNotNull(stream).bufferedReader().use{JSONObject(it.readText())}
         val cookies=c.headerFields.filterKeys{it.equals("Set-Cookie",true)}.values.flatten()
@@ -35,12 +44,16 @@ private fun sendOff(path:String,form:Map<String,String>?,cookie:String?):Reply{
 
 class Off(private val request:Request=::sendOff){
     fun login(user:String,password:String):OffSession{
-        val response=request("/cgi/session.pl",mapOf("jqm" to "1","user_id" to user,"password" to password),null)
-        val name=response.json.getString("user_id")
-        check(response.http==200 && name.isNotBlank() && name!="null" && !response.json.has("error"))
-        val cookie=response.cookies.map{it.substringBefore(';').trim()}.first{
+        val response=request("/cgi/auth.pl",mapOf("body" to "1","user_id" to user,"password" to password),null)
+        val status=response.json.optInt("status",-1)
+        if(status==0 && response.http in listOf(200,401,403))
+            throw SignInFailure("OFF rejected sign-in. Check your username (not email) and password.")
+        val name=response.json.optString("user_id","").trim()
+        if(response.http!=200 || status!=1 || name.isEmpty() || name=="null" || response.json.has("error"))
+            throw SignInFailure("Open Food Facts returned an unexpected sign-in response.")
+        val cookie=response.cookies.map{it.substringBefore(';').trim()}.firstOrNull{
             it.startsWith("session=") && it.length>8 && it.none{ch->ch=='\r'||ch=='\n'}
-        }
+        }?:throw SignInFailure("OFF did not return a usable session. Try signing in later.")
         return OffSession(name,cookie)
     }
     // Only an explicit product-not-found response permits a contribution.

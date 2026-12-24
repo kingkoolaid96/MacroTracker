@@ -386,7 +386,7 @@ class Main:Activity(){
             runOnUiThread{
                 if(isDestroyed || isFinishing)return@runOnUiThread
                 dialog.dismiss()
-                answer.onSuccess(done).onFailure{toast(failure)}
+                answer.onSuccess(done).onFailure{toast((it as? SignInFailure)?.notice?:failure)}
             }
         }
     }
@@ -405,8 +405,9 @@ class Main:Activity(){
             val user=name.str()
             val secret=password.text.toString()
             if(user.isEmpty() || secret.isEmpty()){toast("Enter your username and password");return@setOnClickListener}
+            if('@' in user){name.error="Use your OFF username, not your email address";return@setOnClickListener}
             password.text.clear();dialog.dismiss()
-            task("Signing in…","Could not sign in. Check your OFF username and connection.",{off.login(user,secret)}){
+            task("Signing in…","Could not reach Open Food Facts or read its response. Try again later.",{off.login(user,secret)}){
                 account=it;toast("Signed in as "+it.user);after()
             }
         }
