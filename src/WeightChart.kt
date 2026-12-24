@@ -47,7 +47,7 @@ class WeightChart(context: Context, private val points: List<Pair<LocalDate, Dou
         canvas.drawText("Today", right - pen.measureText("Today"), baseline, pen)
 
         pen.strokeWidth = 2 * dp
-        pen.color = mint
+        pen.color = accent
         var prevX = 0f
         var prevY = 0f
         points.forEachIndexed { i, (date, weight) ->

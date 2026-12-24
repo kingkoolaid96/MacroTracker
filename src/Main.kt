@@ -7,6 +7,8 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
 import android.view.*
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -17,14 +19,14 @@ fun Double.pretty()=String.format(Locale.US,"%.2f",this).trimEnd('0').trimEnd('.
 fun EditText.str()=text.toString().trim()
 fun EditText.num()=str().replace(',','.').toDoubleOrNull()?.takeIf{it.isFinite() && it>=0}
 fun color(s:String)=Color.parseColor("#"+s)
-val bg=color("0B1922")
-val card=color("142B36")
-val soft=color("213E49")
-val ink=color("F3F9F6")
-val dim=color("ABC6CE")
-val mint=color("83E6BF")
-val gold=color("FFCE80")
-val colors=listOf(mint,color("90D6FF"),gold,color("FFAB9C"),color("CBBAFF"))
+val bg=color("11131C")
+val card=color("1D202D")
+val soft=color("303548")
+val ink=color("F8F6F1")
+val dim=color("BDC3D5")
+val accent=color("B7B9FF")
+val gold=color("FFD591")
+val colors=listOf(color("94D3FF"),color("9EE1B4"),gold,color("85DEDC"),color("D1E999"))
 val tabs=listOf("Diary","Add food","Weight","Settings")
 val defaults=listOf("2800","185","335","80","30")
 
@@ -35,6 +37,31 @@ class Main:Activity(){
     var tab=0
     var meal="Breakfast"
     var apiKey=""
+    private var loggedCount=0
+    private var loggedKcal=0.0
+    private var sessionDay=day
+    private var refreshEntry:(()->Unit)?=null
+    private lateinit var sessionSummary:TextView
+    private fun updateSummary(){
+        sessionSummary.text=if(loggedCount==0) "Log one or more foods" else "$loggedCount logged · ${loggedKcal.pretty()} kcal"
+    }
+    private fun hideKeyboard(view:View){
+        getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken,0)
+    }
+    private fun EditText.finishTyping(search:(()->Unit)?=null){
+        imeOptions=if(search==null) EditorInfo.IME_ACTION_DONE else EditorInfo.IME_ACTION_SEARCH
+        setOnEditorActionListener { v,action,event ->
+            val enter=event?.keyCode==KeyEvent.KEYCODE_ENTER || event?.keyCode==KeyEvent.KEYCODE_NUMPAD_ENTER
+            if(!enter && action!=EditorInfo.IME_ACTION_SEARCH && action!=EditorInfo.IME_ACTION_DONE && action!=EditorInfo.IME_NULL) false
+            else {
+                if(event==null || (event.action==KeyEvent.ACTION_DOWN && event.repeatCount==0)){
+                    hideKeyboard(v)
+                    search?.invoke()
+                }
+                true
+            }
+        }
+    }
     fun px(n:Int)=(n*resources.displayMetrics.density).toInt()
     fun shape(c:Int,r:Int=18)=GradientDrawable().apply{setColor(c);cornerRadius=px(r).toFloat()}
     fun stack(horizontal:Boolean=false)=LinearLayout(this).apply{
@@ -59,14 +86,14 @@ class Main:Activity(){
     fun LinearLayout.action(s:String,primary:Boolean=false,run:()->Unit)=TextView(this@Main).also{
         it.text=s;it.setTextColor(if(primary)bg else ink);it.textSize=14f
         it.setTypeface(Typeface.DEFAULT,Typeface.BOLD);it.gravity=Gravity.CENTER
-        it.background=shape(if(primary)mint else soft,14);it.minHeight=px(48)
+        it.background=shape(if(primary)accent else soft,14);it.minHeight=px(48)
         it.setPadding(px(5),px(7),px(5),px(7));it.isFocusable=true
         it.setOnClickListener{run()};put(it,7)
     }
     fun LinearLayout.field(hintText:String,s:String="",number:Boolean=true)=EditText(this@Main).also{
         if(number)it.inputType=InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL
         it.isSingleLine=true;it.hint=hintText;it.setText(s);it.setTextColor(ink);it.setHintTextColor(dim)
-        it.setSelectAllOnFocus(number);it.minHeight=px(48);it.textSize=16f;put(it,4)
+        it.finishTyping();it.setSelectAllOnFocus(number);it.minHeight=px(48);it.textSize=16f;put(it,4)
     }
     fun LinearLayout.numberRow(caption: String, hint: String, value: String): EditText {
         val row = stack(true)
@@ -84,9 +111,9 @@ class Main:Activity(){
         title.labelFor = input.id
         fun highlight(active: Boolean) {
             row.background = shape(if (active) soft else bg, 12).apply {
-                setStroke(px(if (active) 2 else 1), if (active) mint else soft)
+                setStroke(px(if (active) 2 else 1), if (active) accent else soft)
             }
-            title.setTextColor(if (active) mint else ink)
+            title.setTextColor(if (active) accent else ink)
         }
         highlight(input.hasFocus())
         input.setOnFocusChangeListener { _, focused -> highlight(focused) }
@@ -111,15 +138,22 @@ class Main:Activity(){
         super.onCreate(state)
         db=Diary(this)
         state?.let{pendingCode=it.getString("pendingCode").orEmpty();pendingName=it.getString("pendingName").orEmpty();day=LocalDate.parse(it.getString("day"));tab=it.getInt("tab");meal=it.getString("meal")?:meal}
+        loggedCount=state?.getInt("loggedCount")?:0
+        loggedKcal=state?.getDouble("loggedKcal")?:0.0
+        sessionDay=day
         show(tab)
     }
     override fun onSaveInstanceState(out:Bundle){
         out.putString("day",day.toString());out.putInt("tab",tab);out.putString("meal",meal)
         out.putString("pendingCode",pendingCode);out.putString("pendingName",pendingName)
+        out.putInt("loggedCount",loggedCount);out.putDouble("loggedKcal",loggedKcal)
         super.onSaveInstanceState(out)
     }
     override fun onDestroy(){db.close();super.onDestroy()}
     fun show(index:Int=tab){
+        currentFocus?.let{hideKeyboard(it)}
+        if(index!=1 || tab!=1 || sessionDay!=day){loggedCount=0;loggedKcal=0.0;sessionDay=day}
+        refreshEntry=null
         tab=index
         val root=stack()
         root.setBackgroundColor(bg)
@@ -136,19 +170,27 @@ class Main:Activity(){
         val nav=stack(true)
         nav.setPadding(px(6),px(4),px(6),px(6))
         nav.setBackgroundColor(card)
-        tabs.forEachIndexed{i,s->
+        if(tab!=1)tabs.forEachIndexed{i,s->
             nav.action(s){show(i)}.apply{
                 background=if(i==tab)shape(soft) else null
-                setTextColor(if(i==tab)mint else dim)
+                setTextColor(if(i==tab)accent else dim)
                 isSelected=i==tab
             }
+        }
+        if(tab==1){
+            nav.setPadding(px(16),px(4),px(12),px(8))
+            sessionSummary=nav.label("",14,ink,true)
+            (sessionSummary.layoutParams as LinearLayout.LayoutParams).weight=2f
+            sessionSummary.accessibilityLiveRegion=View.ACCESSIBILITY_LIVE_REGION_POLITE
+            updateSummary()
+            nav.action("Done",true){show(0)}
         }
         root.put(nav)
         setContentView(root)
         page.label(listOf("Food diary","Add food","Weight","Settings")[tab],28,ink,true)
         val history = if (tab == 2) db.weights() else emptyList()
         if (tab == 2) weightTrend(history)
-        if(tab!=3){
+        if(tab!=3 && tab!=1){
             val dates=page.row()
             val prev=dates.action("‹"){day=day.minusDays(1);show()}
             val current=dates.action(dateLabel()){
@@ -158,7 +200,7 @@ class Main:Activity(){
             prev.contentDescription="Previous day";next.contentDescription="Next day"
             prev.textSize=24f;next.textSize=24f
             (current.layoutParams as LinearLayout.LayoutParams).weight=4f
-            current.setTextColor(mint)
+            current.setTextColor(accent)
             if(day!=LocalDate.now())page.action("Back to today"){day=LocalDate.now();show()}
         }
         when(tab){0->today();1->food();2->weight(history);3->settings()}
@@ -179,7 +221,7 @@ class Main:Activity(){
         r.put(desc)
         desc.label(f.title,16,ink,true)
         desc.label(f.amount.pretty()+" "+units[f.unit]+(f.value(1)?.let{"  ·  "+it.pretty()+" g protein"}?:""),13,dim)
-        val right=r.label(f.value(0)!!.pretty()+" kcal   ›",14,mint,true)
+        val right=r.label(f.value(0)!!.pretty()+" kcal   ›",14,accent,true)
         right.gravity=Gravity.END
         right.layoutParams=LinearLayout.LayoutParams(-2,-2)
         right.setPadding(px(8),0,0,0)
@@ -214,7 +256,7 @@ class Main:Activity(){
             val summary=stack()
             hero.put(summary)
             summary.label(if(left>=0)"Calories left" else "Calories over goal",15,dim,true)
-            summary.label(kotlin.math.abs(left).pretty(),38,if(left>=0)mint else gold,true)
+            summary.label(kotlin.math.abs(left).pretty(),38,if(left>=0)accent else gold,true)
             summary.label(kcal.pretty()+" eaten of "+target.pretty()+" kcal",14,dim)
             hero.addView(object:View(this@Main){
                 val brush=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -224,7 +266,7 @@ class Main:Activity(){
                     brush.style=Paint.Style.STROKE;brush.strokeCap=Paint.Cap.ROUND;brush.strokeWidth=px(8).toFloat()
                     brush.color=soft
                     canvas.drawCircle(d/2,d/2,d/2-px(6),brush)
-                    brush.color=if(left>=0)mint else gold
+                    brush.color=if(left>=0)accent else gold
                     val pad=px(6).toFloat()
                     if(pct>0)canvas.drawArc(pad,pad,d-pad,d-pad,-90f,360*pct,false,brush)
                     brush.style=Paint.Style.FILL;brush.textSize=px(17).toFloat();brush.textAlign=Paint.Align.CENTER
@@ -251,7 +293,7 @@ class Main:Activity(){
             val items=groups[group].orEmpty()
             if(items.isEmpty()){
                 page.action("+  Add "+group.lowercase()){meal=group;show(1)}.apply{
-                    gravity=Gravity.CENTER_VERTICAL;setPadding(px(16),0,0,0);background=shape(card);setTextColor(mint)
+                    gravity=Gravity.CENTER_VERTICAL;setPadding(px(16),0,0,0);background=shape(card);setTextColor(accent)
                 }
             }else page.panel().apply{
                 val header=row()
@@ -273,7 +315,7 @@ class Main:Activity(){
         val options=(standard+db.foods(day).map{it.meal}+current).distinct()
         AlertDialog.Builder(this).setTitle("Choose meal").setItems((options+"+ New meal").toTypedArray()){_,i->
             if(i<options.size)selected(options[i]) else {
-                val name=EditText(this).apply{hint="Meal name";isSingleLine=true}
+                val name=EditText(this).apply{hint="Meal name";isSingleLine=true;finishTyping()}
                 AlertDialog.Builder(this).setTitle("New meal").setView(name).setPositiveButton("Use meal"){_,_->if(name.str().isNotEmpty())selected(name.str())}.setNegativeButton("Cancel",null).show()
             }
         }.show()
@@ -435,7 +477,7 @@ class Main:Activity(){
         val saving=scan!=null || source!=null
         val form=stack()
         form.setPadding(px(18),px(4),px(18),px(14))
-        if(f.code.isNotEmpty())form.label((source?:"Barcode")+"  ·  "+f.code,14,mint,true)
+        if(f.code.isNotEmpty())form.label((source?:"Barcode")+"  ·  "+f.code,14,accent,true)
         if(photo!=null && scan!=null){
             val warning=when{
                 scan.ambiguous->"Multiple columns detected. Enter values for one column below."
@@ -459,11 +501,11 @@ class Main:Activity(){
         picker.setOnClickListener{selectMeal(selected){selected=it;picker.text="Meal   ·   $it   ▾"}}
         val titleLabel=form.label("Food name",14,dim)
         val title=form.field("e.g. Brown rice",f.title,false)
-        val portion=form.label("How much did you eat?",15,mint,true)
+        val portion=form.label("Amount eaten",15,accent,true)
         val amountRow=form.row()
         val qty=amountRow.field("Amount",f.amount.toString().removeSuffix(".0"))
         val unit=amountRow.choice(listOf("grams","ounces","servings"),f.unit)
-        val preview=form.label("",17,mint,true)
+        val preview=form.label("",15,accent,true)
         val details=stack()
         val simple=f.values[0]!=null && !quick && !saving
         if(simple){
@@ -476,8 +518,8 @@ class Main:Activity(){
             }
         }
         form.put(details)
-        val info=details.label("Nutrition per serving",17,ink,true)
-        val help=details.label("Use the serving weight on the label. For values per 100 g, leave this at 100.",13,dim)
+        val info=details.label("Label values per serving",17,ink,true)
+        val help=details.label("Enter the grams and calories for one serving. Other nutrients are optional.",13,dim)
         val basis=details.numberRow("Serving weight (g)", "Grams",
             if(f.base<=0)"" else f.base.toString().removeSuffix(".0"))
         if(quick)listOf(titleLabel,title,portion,amountRow,info,help,basis.parent as View,preview).forEach{it.visibility=View.GONE}
@@ -495,7 +537,8 @@ class Main:Activity(){
             preview.text=if(amount>0 && base>0 && kcal!=null && u in 0..2){
                 val ratio=factor(amount,u,base)
                 val protein=fields[1]?.num()?.let{" · "+(it*ratio).pretty()+" g protein"}?:""
-                "Your portion  ·  "+(kcal*ratio).pretty()+" kcal"+protein+"\n"+(ratio*base).pretty()+" g  ·  "+ratio.pretty()+" servings"
+                val serving=if(ratio==1.0)"serving" else "servings"
+                (kcal*ratio).pretty()+" kcal"+protein+"\n"+(ratio*base).pretty()+" g  ·  "+ratio.pretty()+" "+serving
             }else "Enter the portion and label calories"
         }
         val listener=object:android.text.TextWatcher{
@@ -515,12 +558,15 @@ class Main:Activity(){
         val dialog=AlertDialog.Builder(this).setTitle(heading+" · "+day.format(DateTimeFormatter.ofPattern("MMM d")))
             .setView(ScrollView(this).apply{addView(form)}).setNegativeButton("Cancel",null)
             .setPositiveButton(if(saving)"Save food" else if(f.id==0L)"Log" else "Save",null).apply{if(f.id!=0L)setNeutralButton("Delete",null)}.show()
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(shape(card,22),px(12)))
+        listOf(-1,-2,-3).forEach{dialog.getButton(it)?.setTextColor(if(it == -1)accent else dim)}
         form.tag=dialog
         if(quick){
             fields[0]?.requestFocus()
             dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
         }
         dialog.getButton(-1).setOnClickListener{
+            hideKeyboard(form)
             fun invalid(input:EditText,message:String){
                 details.visibility=View.VISIBLE
                 input.requestFocus();input.error=message
@@ -544,7 +590,14 @@ class Main:Activity(){
                 }
                 meal=item.meal;dialog.dismiss()
                 if(saving)toast(if(logNow.isChecked)"Saved and logged" else "Saved to My foods")
-                show(if(logNow.isChecked)0 else 1)
+                if(tab==1 && f.id==0L){
+                    if(logNow.isChecked){
+                        loggedCount++
+                        loggedKcal+=item.value(0)!!
+                        updateSummary()
+                    }
+                    refreshEntry?.invoke()
+                }else show(if(logNow.isChecked)0 else 1)
                 if(saving && item.code.isNotEmpty() && source?.startsWith("Open Food Facts")!=true){
                     AlertDialog.Builder(this).setTitle("Saved on this phone")
                         .setMessage("Optionally check whether this food can be added to Open Food Facts. You’ll review the public details before publishing.")
@@ -562,71 +615,77 @@ class Main:Activity(){
         }
     }
     fun food(){
-        val picker=page.action("Meal   ·   $meal   ▾"){}
-        picker.setOnClickListener{selectMeal(meal){meal=it;picker.text="Meal   ·   $meal   ▾"}}
+        val context=page.row()
+        context.action(dateLabel()){
+            DatePickerDialog(this,{_,y,m,d->day=LocalDate.of(y,m+1,d);show()},day.year,day.monthValue-1,day.dayOfMonth).show()
+        }.apply{setTextColor(accent);background=shape(card,12)}
+        val picker=context.action("$meal  ▾"){}
+        picker.setOnClickListener{selectMeal(meal){meal=it;picker.text="$meal  ▾"}}
+        page.label("Add directly",14,dim,true)
         page.row().apply{
-            action("Scan barcode",true){barcodeMenu()}
-            action("Scan label"){scanMenu()}
-        }
-        page.row().apply{
-            action("Enter manually"){edit(Food("",meal))}
+            action("Manual entry"){edit(Food("",meal))}
             action("Quick calories"){quick()}
+            action("Scan"){AlertDialog.Builder(this@Main).setTitle("Scan a package")
+                .setItems(arrayOf("Scan barcode","Scan nutrition label")){_,i->if(i==0)barcodeMenu() else scanMenu()}.show()}
         }
-        val recent=db.foods(null).filter{it.title!="Quick calories"}.distinctBy{it.title.lowercase()}.take(25)
-        val saved=db.foods(null,true)
-        if(saved.isNotEmpty())page.action("My foods  ·  ${saved.size} saved"){
-            val foods=stack()
-            val list=AlertDialog.Builder(this).setTitle("My foods").setView(ScrollView(this).apply{addView(foods)})
-                .setNegativeButton("Close",null).show()
-            saved.forEach{item->
-                val line=foods.row()
-                val choose=line.action(item.title+" · "+item.values[0]!!.pretty()+" kcal / "+item.base.pretty()+" g"){
-                    list.dismiss();edit(item.copy(meal=meal,id=0))
-                }
-                (choose.layoutParams as LinearLayout.LayoutParams).weight=3f
-                if(item.code.isNotEmpty())foods.action("Check OFF / contribute · "+item.code){list.dismiss();offer(item)}
-                line.action("Remove"){confirm("Remove ${item.title} from My foods? The diary will stay unchanged.","Remove"){
-                    db.writableDatabase.delete("library","title=?",arrayOf(item.title));list.dismiss();show()
-                }}
-            }
-        }
+        page.label("Choose a food",18,ink,true).apply{setPadding(0,px(12),0,0)}
         val mode=page.row()
-        val history=page.panel()
         val search=page.panel()
+        val history=page.panel()
+        val foods=page.panel()
+        val online=mode.action("Online"){}
         val local=mode.action("Recent"){}
-        val online=mode.action("Search online"){}
-        fun switch(localMode:Boolean){
-            history.visibility=if(localMode)View.VISIBLE else View.GONE
-            search.visibility=if(localMode)View.GONE else View.VISIBLE
-            listOf(local,online).forEachIndexed{i,v->
-                val active=(i==0)==localMode
-                v.setTextColor(if(active)mint else dim)
-                v.background=if(active)shape(card) else null
+        val library=mode.action("My foods"){}
+        val line=search.row()
+        val query=line.field("Food or brand","",false).apply{setSelectAllOnFocus(true)}
+        (query.layoutParams as LinearLayout.LayoutParams).weight=2f
+        val button=line.action("Search",true){}
+        val provider=search.choice(listOf("Open Food Facts","USDA FoodData Central"))
+        val results=stack()
+        fun switch(index:Int){
+            hideKeyboard(query)
+            listOf(search,history,foods).forEachIndexed{i,panel->panel.visibility=if(i==index)View.VISIBLE else View.GONE}
+            listOf(online,local,library).forEachIndexed{i,v->
+                val active=i==index
+                v.setTextColor(if(active)accent else dim)
+                v.background=if(active)shape(card,12).apply{setStroke(px(2),accent)} else null
                 v.isSelected=active
             }
         }
-        local.setOnClickListener{switch(true)}
-        online.setOnClickListener{switch(false)}
-        switch(recent.isNotEmpty())
-        if(recent.isEmpty())history.label("Log a food once to reuse it here.",15,dim)
-        else {
-            history.label("Tap a food to adjust the portion.",14,dim)
-            recent.forEach{history.foodLine(it,true)}
+        refreshEntry={
+            picker.text="$meal  ▾"
+            foods.removeAllViews()
+            val saved=db.foods(null,true)
+            if(saved.isEmpty())foods.label("Scan a label or barcode to save a food here.",15,dim)
+            saved.forEach{item->
+                foods.action(item.title+" · "+item.values[0]!!.pretty()+" kcal / "+item.base.pretty()+" g"){
+                    edit(item.copy(meal=meal,id=0))
+                }
+                if(item.code.isNotEmpty())foods.action("Check OFF / contribute · "+item.code){offer(item)}
+                foods.action("Remove"){confirm("Remove ${item.title} from My foods? The diary will stay unchanged.","Remove"){
+                    db.writableDatabase.delete("library","title=?",arrayOf(item.title));refreshEntry?.invoke()
+                }}
+            }
+            history.removeAllViews()
+            val recent=db.foods(null).filter{it.title!="Quick calories"}.distinctBy{it.title.lowercase()}.take(25)
+            if(recent.isEmpty())history.label("Foods you log will appear here.",15,dim)
+            else recent.forEach{history.foodLine(it,true)}
         }
-        search.label("Find a food",18,ink,true)
-        val query=search.field("Food or brand","",false)
-        val provider=search.choice(listOf("Open Food Facts","USDA FoodData Central"))
-        search.label("Data from Open Food Facts (ODbL) or USDA FoodData Central. Verify against the label.",12,dim)
-        val results=stack()
+        refreshEntry?.invoke()
+        local.setOnClickListener{switch(1)}
+        library.setOnClickListener{switch(2)}
+        online.setOnClickListener{switch(0)}
+        switch(0)
+        query.finishTyping{if(button.isEnabled)button.performClick()}
         val owner=page
-        val button=search.action("Search",true){}
         button.setOnClickListener{
+            hideKeyboard(query)
             val q=query.str()
             val us=provider.selectedItemPosition==1
             if(q.length<2){toast("Type at least two characters");return@setOnClickListener}
             if(us && apiKey.isBlank()){toast("Enter your USDA key in Settings first");return@setOnClickListener}
             val key=apiKey
-            button.isEnabled=false;button.text="Searching…";results.removeAllViews()
+            button.isEnabled=false;button.text="…";results.removeAllViews()
             thread {
                 val found=runCatching{lookup(q,us,key)}
                 runOnUiThread{
@@ -636,14 +695,19 @@ class Main:Activity(){
                         if(list==null)results.label("Search unavailable. Check connection or food source and try again.",14,gold)
                         else if(list.isEmpty())results.label("No matches with calories. Try another name.")
                         else {
-                            results.label("Review the serving and values before saving.",13,dim)
-                            list.forEach{item->results.action("${item.title}  ·  ${item.values[0]!!.pretty()} kcal / ${item.base.pretty()} g"){edit(item.copy(meal=meal))}}
+                            results.label("Tap a food to choose your portion.",13,dim)
+                            list.forEach{item->
+                                results.action("${item.title}\n${item.values[0]!!.pretty()} kcal per ${item.base.pretty()} g"){
+                                    edit(item.copy(meal=meal))
+                                }.apply{gravity=Gravity.START or Gravity.CENTER_VERTICAL;setPadding(px(12),px(10),px(12),px(10))}
+                            }
                         }
                     }
                 }
             }
         }
         search.put(results)
+        search.label("Open Food Facts (ODbL) or USDA FoodData Central. Check portions against the label.",12,dim)
     }
     fun weightTrend(history: List<Pair<LocalDate, Double>>) {
         val today = LocalDate.now()
@@ -658,7 +722,7 @@ class Main:Activity(){
         page.panel().apply {
             row().apply {
                 label("30-day trend", 17, ink, true)
-                label(summary, 15, mint, true).gravity = Gravity.END
+                label(summary, 15, accent, true).gravity = Gravity.END
             }
             if (points.isNotEmpty()) put(WeightChart(this@Main, points, today), 8, px(150))
             if (rate == null) label(if (points.isEmpty())
@@ -669,7 +733,7 @@ class Main:Activity(){
     fun weight(history: List<Pair<LocalDate, Double>>){
         val current=history.find{it.first==day}
         val form=page.panel()
-        form.label("Weight in pounds",16,mint,true)
+        form.label("Weight in pounds",16,accent,true)
         val input=form.field("lb",current?.second?.pretty()?:"")
         form.action(if(current==null)"Save weight" else "Update weight",true){
             val w=input.num()
@@ -683,7 +747,7 @@ class Main:Activity(){
             val points=history.take(30).reversed()
             val change=page.panel()
             val diff=points.last().second-points.first().second
-            change.label("${if(diff>0)"+" else ""}${diff.pretty()} lb  ·  last ${points.size} entries",17,mint,true)
+            change.label("${if(diff>0)"+" else ""}${diff.pretty()} lb  ·  last ${points.size} entries",17,accent,true)
             change.label("${points.first().first}   →   ${points.last().first}",13,dim)
         }
         page.label("History",18,ink,true)
@@ -691,7 +755,7 @@ class Main:Activity(){
     }
     fun settings(){
         page.panel().apply{
-            label("Open Food Facts",18,mint,true)
+            label("Open Food Facts",18,accent,true)
             val user=account?.user
             if(user==null){
                 label("Search and scan without an account. Sign in to contribute missing products.",14,dim)
@@ -702,7 +766,7 @@ class Main:Activity(){
             }
         }
         val form=page.panel()
-        form.label("Daily goals",19,mint,true)
+        form.label("Daily goals",19,accent,true)
         val inputs=names.mapIndexed{i,s->
             form.numberRow(nutrientCaption(i), "Goal", db.get(s,defaults[i]))
         }
