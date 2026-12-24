@@ -115,6 +115,8 @@ class Main:Activity(){
         root.put(nav)
         setContentView(root)
         page.label(listOf("Food diary","Add food","Weight","Settings")[tab],28,ink,true)
+        val history = if (tab == 2) db.weights() else emptyList()
+        if (tab == 2) weightTrend(history)
         if(tab!=3){
             val dates=page.row()
             val prev=dates.action("‹"){day=day.minusDays(1);show()}
@@ -128,7 +130,7 @@ class Main:Activity(){
             current.setTextColor(mint)
             if(day!=LocalDate.now())page.action("Back to today"){day=LocalDate.now();show()}
         }
-        when(tab){0->today();1->food();2->weight();3->settings()}
+        when(tab){0->today();1->food();2->weight(history);3->settings()}
     }
     fun dateLabel():String{
         val today=LocalDate.now()
@@ -612,8 +614,28 @@ class Main:Activity(){
         }
         search.put(results)
     }
-    fun weight(){
-        val history=db.weights()
+    fun weightTrend(history: List<Pair<LocalDate, Double>>) {
+        val today = LocalDate.now()
+        val points = recentWeights(history, today)
+        val rate = weeklyChange(points)
+        val summary = when {
+            rate == null -> "No average yet"
+            kotlin.math.abs(rate) < 0.005 -> "Stable · 0 lb/wk"
+            rate < 0 -> "Avg loss\n${(-rate).pretty()} lb/wk"
+            else -> "Avg gain\n${rate.pretty()} lb/wk"
+        }
+        page.panel().apply {
+            row().apply {
+                label("30-day trend", 17, ink, true)
+                label(summary, 15, mint, true).gravity = Gravity.END
+            }
+            if (points.isNotEmpty()) put(WeightChart(this@Main, points, today), 8, px(150))
+            if (rate == null) label(if (points.isEmpty())
+                "Log a weight to start your chart." else
+                "Log another day to see your weekly average.", 14, dim)
+        }
+    }
+    fun weight(history: List<Pair<LocalDate, Double>>){
         val current=history.find{it.first==day}
         val form=page.panel()
         form.label("Weight in pounds",16,mint,true)
@@ -628,24 +650,10 @@ class Main:Activity(){
         }}
         if(history.size>=2){
             val points=history.take(30).reversed()
-            val chart=page.panel()
+            val change=page.panel()
             val diff=points.last().second-points.first().second
-            chart.label("${if(diff>0)"+" else ""}${diff.pretty()} lb  ·  last ${points.size} entries",17,mint,true)
-            chart.put(object:View(this){
-                override fun onDraw(canvas:Canvas){
-                    val min=points.minOf{it.second}
-                    val span=(points.maxOf{it.second}-min).coerceAtLeast(0.1)
-                    val p=Paint(Paint.ANTI_ALIAS_FLAG).apply{color=mint;strokeWidth=px(2).toFloat()}
-                    var x=0f;var y=0f
-                    points.forEachIndexed{i,(date,w)->
-                        val nx=px(5)+(width-px(10))*(date.toEpochDay()-points.first().first.toEpochDay()).toFloat()/(points.last().first.toEpochDay()-points.first().first.toEpochDay())
-                        val ny=height-px(5)-(height-px(10))*((w-min)/span).toFloat()
-                        if(i>0)canvas.drawLine(x,y,nx,ny,p)
-                        canvas.drawCircle(nx,ny,px(3).toFloat(),p);x=nx;y=ny
-                    }
-                }
-            },10,px(120))
-            chart.label("${points.first().first}   →   ${points.last().first}",13,dim)
+            change.label("${if(diff>0)"+" else ""}${diff.pretty()} lb  ·  last ${points.size} entries",17,mint,true)
+            change.label("${points.first().first}   →   ${points.last().first}",13,dim)
         }
         page.label("History",18,ink,true)
         history.forEach{(date,w)->page.action("$date     ·     ${w.pretty()} lb"){day=date;show()}}

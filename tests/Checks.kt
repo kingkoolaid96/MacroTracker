@@ -2,6 +2,7 @@ import dev.koolaid.macrotracker.rewrite.*
 import kotlin.math.abs
 fun main(){
     checkOff()
+    checkWeightTrend()
     val rice=Food("Dry brown rice",amount=245.0,values=listOf(370.0,7.5,77.0,2.7,null))
     check(abs(rice.value(0)!!-906.5)<0.0001)
     val half=rice.copy(amount=122.5)
@@ -87,4 +88,20 @@ fun checkOff(){
         println("Live OFF response parsed")
     }
     println("Barcode and simulated OFF checks passed")
+}
+
+fun checkWeightTrend() {
+    val today = java.time.LocalDate.of(2024, 3, 1)
+    val history = listOf(today to 160.0, today.minusDays(30) to 190.0,
+        today.minusDays(7) to 162.0, today.plusDays(1) to 180.0,
+        today.minusDays(29) to 168.0)
+    val recent = recentWeights(history, today)
+    check(recent.map { it.second } == listOf(168.0, 162.0, 160.0))
+    check(weeklyChange(emptyList()) == null)
+    check(weeklyChange(recent.take(1)) == null)
+    check(weeklyChange(recent.takeLast(2)) == -2.0)
+    val week = listOf(today.minusDays(7) to 160.0, today to 162.0)
+    check(weeklyChange(week) == 2.0)
+    check(weeklyChange(week + (today.minusDays(6) to 161.0))!! < 2.0)
+    check(weeklyChange(week.map { it.first to 160.0 }) == 0.0)
 }
