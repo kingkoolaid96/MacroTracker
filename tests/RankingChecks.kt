@@ -136,5 +136,41 @@ fun main() {
     check(rankFoods("raw potato", crowded, listOf(rawBrand.food)).first().primary === survey) { "Unbranded survey result lost to a partial or branded match" }
     val unprocessed = row("Raw White Potato", "Farm")
     check(rankFoods("raw potato", processed + unprocessed, processed.map { it.food }).first().primary === unprocessed)
+    fun headings(query: String, items: List<Candidate>): List<FoodGroup> {
+        val ui = SearchUi()
+        check(ui.finish(ui.start(), rankFoods(query, items, emptyList()), emptyList()))
+        return ui.groups!!
+    }
+    val yellow = row("YELLOW POTATO", "GOYA", values = listOf(65.0, 1.0, 14.0, 0.0, 1.0))
+    val labels = listOf("Bowl And Basket", "Hannaford", "Wegmans", "", "", "BC Fresh", "earth-and-time")
+        .mapIndexed { i, brand -> row("Yellow potatoes", brand, "lot$i",
+            listOf(if (i == 5) 79.0 else 74.0, 2.0, 17.0, 0.0, 1.0))
+            .copy(basis = "?", source = "OFF", generic = false) }
+    val page = headings("yellow potato", labels + yellow)
+    check(page.size == 1) { "Yellow potato: ${page.size} headings" }
+    check(page.single().primary === yellow && page.single().alternatives.toSet() == labels.toSet())
+    check(page.single().alternatives.all { it.forDiary("Lunch") == null })
+    check(headings("Wegmans yellow potato", labels + yellow).first().primary === labels[2])
+    for ((one, many) in listOf("white peach" to "White Peaches", "cherry tomato" to "Cherry Tomatoes",
+        "strawberry" to "Strawberries", "yellow carrot" to "Carrots, yellow, raw",
+        "chicken breast" to "Chicken Breasts", "black bean" to "Black Beans", "kohlrabi" to "Organic Kohlrabi",
+        "dragon fruit" to "Dragon Fruits", "red lentil" to "Red Lentils", "quince" to "Quinces")) {
+        val a = row(one, "Farm")
+        val b = row(many, "Market").copy(source = "OFF", basis = "?")
+        check(headings(one, listOf(a,b)).singleOrNull()?.alternatives == listOf(b)) { one }
+        check(headings(one, listOf(a,b.copy(basis="mL"))).size == 2)
+    }
+    for (name in listOf("potato chips", "protein bar", "caramel apples", "chicken nuggets", "potato soup",
+            "roasted potato", "mashed potato", "strawberry yogurt", "breaded chicken", "frozen pizza")) {
+        check(headings(name, listOf(row(name,"A"),row(name,"B"))).size == 2) { name }
+    }
+    val variantsOfPotato = listOf("Red Potato", "Yukon Gold Potatoes", "Yellow Potato Chips", "Yellow Potatoes, cooked",
+        "Yellow potatoes, raw, skin removed", "Yellow potatoes, boiled", "Sweet potato").map { row(it) }
+    check(headings("potato", variantsOfPotato + labels + yellow).size == variantsOfPotato.size + 1)
+    check(headings("pink lady apple", listOf(apple, row("Pink Lady Apples", "Pink Lady"), row("Apples"))).size == 2)
+    check(headings("raw potato", listOf(potato, rawBrand)).size == 1)
+    check(headings("potato", listOf(row("Potato Chip", "A"), row("Potato Chip", "B"))).size == 2)
+    check(headings("roasted almond", listOf(row("Raw Almonds"),row("Roasted Almonds"))).size == 2)
+    check(headings("yellow potato", labels.reversed() + yellow).single().primary === yellow)
     println("Ranking checks passed")
 }
