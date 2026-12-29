@@ -16,6 +16,10 @@ fun Double.displayNumber(decimals: Int = 0): String {
 }
 fun Double.pretty() = displayNumber(2)
 fun Food.portionLabel() = amount.displayNumber(if (unit == 0) 0 else 2) + " " + units[unit]
+fun Food.entryLabel(): String {
+    fun grams(i: Int) = value(i)?.displayNumber() ?: "—"
+    return "${portionLabel()} · P:${grams(1)} C:${grams(2)} F:${grams(3)}"
+}
 
 private val wholeInput = Regex("[0-9]+")
 private val fractionalInput = Regex("[0-9]+(?:[.,][0-9]{0,2})?|[.,][0-9]{1,2}")

@@ -312,7 +312,7 @@ class Main:Activity(){
         val desc=stack()
         r.put(desc,10)
         desc.label(f.title,16,ink,true)
-        desc.label(f.portionLabel()+(f.value(1)?.let{"  ·  "+it.displayNumber()+" g protein"}?:""),13,dim)
+        desc.label(f.entryLabel(),13,dim)
         val right=r.label(f.value(0)!!.displayNumber()+" kcal   ›",14,palette.calories,true)
         right.gravity=Gravity.END
         right.layoutParams=LinearLayout.LayoutParams(-2,-2)
