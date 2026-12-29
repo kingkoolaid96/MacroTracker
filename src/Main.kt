@@ -472,7 +472,22 @@ class Main:Activity(){
                     brush.typeface=Typeface.DEFAULT_BOLD
                     canvas.drawText(if(left<0)"Over" else "${(100*pct).toInt()}%",d/2,d/2-(brush.ascent()+brush.descent())/2,brush)
                 }
-            },px(88),px(88))
+            },px(80),px(80))
+            // A small glyph with a full touch target, independent of the calorie summary.
+            hero.addView(ImageButton(this@Main).apply{
+                setImageResource(R.drawable.edit_macros)
+                setColorFilter(dim)
+                scaleType=ImageView.ScaleType.CENTER
+                setPadding(0,0,0,0)
+                background=android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(palette.pressed),null,shape(ink,24))
+                contentDescription="Edit macros and goals"
+                setOnClickListener{manageMacros()}
+            },LinearLayout.LayoutParams(px(48),px(48)).apply{
+                gravity=Gravity.TOP
+                marginEnd=-px(12)
+                topMargin=-px(10)
+            })
             val noTargets=db.get("noTargets","")
             layoutPrefs().visible.chunked(2).forEach{pair->
                 val line=row()
@@ -485,12 +500,6 @@ class Main:Activity(){
                     val grams=if(i.toString() in noTargets)null else goal(i)
                     b.label(macroText(amount,grams),14)
                     if(grams!=null)b.meter(amount,grams,palette.fills[i])
-                }
-            }
-            row().apply{
-                label("Tap totals for foods. Only known values count.",12,dim)
-                action("Macros & goals  ›"){manageMacros()}.apply{
-                    layoutParams=LinearLayout.LayoutParams(-2,px(48));setTextColor(accent)
                 }
             }
         }

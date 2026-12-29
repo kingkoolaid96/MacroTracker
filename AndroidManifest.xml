@@ -1,4 +1,4 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.koolaid.macrotracker.rewrite" android:versionCode="17" android:versionName="2.0.0-alpha17">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.koolaid.macrotracker.rewrite" android:versionCode="18" android:versionName="2.0.0-alpha18">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
