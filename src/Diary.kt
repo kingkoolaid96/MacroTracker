@@ -29,9 +29,13 @@ class Diary(ctx:Context):SQLiteOpenHelper(ctx,"diary.db",null,3) {
     }
     fun set(k:String,v:String)=writableDatabase.execSQL("REPLACE INTO settings VALUES(?,?)", arrayOf(k,v))
     fun get(k:String,default:String)=readableDatabase.rawQuery("SELECT v FROM settings WHERE k=?",arrayOf(k)).use{ if(it.moveToFirst())it.getString(0) else default }
-    fun foods(day:LocalDate?,saved:Boolean=false):List<Food>{
+    fun foods(day:LocalDate?,saved:Boolean=false,recentOffset:Int?=null):List<Food>{
         val table=if(saved)"library" else "foods"
-        val q=if(saved)"ORDER BY title COLLATE NOCASE" else if(day==null)"ORDER BY id DESC LIMIT 300" else "WHERE day=? ORDER BY id"
+        val q=if(recentOffset!=null){
+            require(!saved && day==null && recentOffset>=0)
+            // Choose the latest entry for each name before paging, even across long runs of repeats.
+            "WHERE id IN (SELECT MAX(id) FROM foods WHERE title <> 'Quick calories' GROUP BY title COLLATE NOCASE) ORDER BY id DESC LIMIT 26 OFFSET $recentOffset"
+        }else if(saved)"ORDER BY title COLLATE NOCASE" else if(day==null)"ORDER BY id DESC LIMIT 300" else "WHERE day=? ORDER BY id"
         return readableDatabase.rawQuery("SELECT * FROM $table $q",day?.let{arrayOf(it.toString())}).use{r->
             buildList { while(r.moveToNext()) add(Food(r.getString(2),r.getString(3),r.getDouble(4),r.getDouble(5),r.getInt(6), List(5){if(r.isNull(7+it))null else r.getDouble(7+it)},r.getLong(0),if(saved)r.getString(12).orEmpty() else "")) }
         }
@@ -53,6 +57,10 @@ class Diary(ctx:Context):SQLiteOpenHelper(ctx,"diary.db",null,3) {
         val db=writableDatabase
         db.beginTransaction()
         try {block();db.setTransactionSuccessful()} finally {db.endTransaction()}
+    }
+    fun chooseIcon(title:String, icon:FoodIcon?){
+        if(icon==null) writableDatabase.delete("settings","k=?",arrayOf(iconKey(title)))
+        else set(iconKey(title),icon.name)
     }
     fun backup():String {
         val result=JSONObject().put("macroTrackerII",1)
@@ -90,7 +98,8 @@ class Diary(ctx:Context):SQLiteOpenHelper(ctx,"diary.db",null,3) {
             when(key){
                 "order"->require(v.toSet()==setOf('1','2','3','4') && v.length==4)
                 "fiber"->require(v in listOf("true","false"))
-                else->require(key in names && v.toDouble()>0 && v.toDouble().isFinite())
+                else->if(key.startsWith("icon:") && key.length>5) require(FoodIcon.values().any { it.name==v })
+                      else require(key in names && v.toDouble()>0 && v.toDouble().isFinite())
             }
             set(key,v)
         }

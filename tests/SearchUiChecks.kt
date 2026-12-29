@@ -87,5 +87,28 @@ fun main() {
     check(numericValue(".5",null,2) == 0.5 && numericValue("1,25",null,2) == 1.25)
     check(numericValue("1.257",null,2) == null && numericValue("1e8",null) == null)
     check(numericValue("1.23",1.239,2) == 1.239)
+    val portion = Food("Test",values=listOf(80.0,4.0,10.0,2.0,null),amount=150.0)
+    check(portion.macroPreview() == "120 kcal\nProtein 6 g  ·  Carbs 15 g\nFat 3 g  ·  Fiber —")
+    check(portion.copy(unit=2,amount=1.5).macroPreview()==portion.macroPreview())
+    check(portion.copy(unit=1,amount=1.0).macroPreview().startsWith("22 kcal"))
+    check("Fiber 0 g" in portion.copy(values=listOf(1.0,null,null,null,0.0)).macroPreview())
+    for ((title, expected) in listOf("Chicken breast" to FoodIcon.MEAT, "Pink Lady Apples · Farm" to FoodIcon.FRUIT,
+        "Carrots" to FoodIcon.VEG, "YELLOW POTATOES" to FoodIcon.POTATO, "Brown Rice" to FoodIcon.GRAIN,
+        "Potato chips" to FoodIcon.PACKAGE, "Test" to FoodIcon.UNKNOWN, "Pineapple" to FoodIcon.FRUIT)) {
+        check(foodIcon(title,null)==expected)
+        check(foodIcon(title,"PACKAGE")==FoodIcon.PACKAGE)
+    }
+    check(iconKey("  Brown Rice ")==iconKey("brown rice"))
+    val high = portion.copy(title="Rice",amount=100.0,values=listOf(120.0,null,null,null,2.4))
+    val low = high.copy(title="Pear",values=listOf(160.0,null,null,null,3.1))
+    val day = listOf(low, high, high.copy(title="rice",amount=50.0), portion,
+        high.copy(title="Oil", values=listOf(200.0,null,null,null,0.0)))
+    val fiber = contributors(day,4)
+    check(fiber.map { it.first } == listOf("Rice","Pear"))
+    check(kotlin.math.abs(fiber.first().second-3.6)<1e-8)
+    check(kotlin.math.abs(fiber.sumOf { it.second } - total(day,4)) < 1e-8)
+    check(contributors(day,0).first().first=="Oil")
+    check(contributors(day,1).single()==("Test" to 6.0))
+    check(contributors(emptyList(),4).isEmpty())
     println("Search UI checks passed")
 }

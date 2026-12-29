@@ -212,7 +212,10 @@ class Main:Activity(){
         super.onSaveInstanceState(out)
     }
     override fun onDestroy(){activeSearch?.onReady=null;db.close();super.onDestroy()}
+    private var savePendingGoals:(()->Boolean)?=null
     fun show(index:Int=tab){
+        if(savePendingGoals?.invoke()==false)return
+        savePendingGoals=null
         currentFocus?.let{hideKeyboard(it)}
         if(index!=1 || tab!=1 || sessionDay!=day){loggedCount=0;loggedKcal=0.0;sessionDay=day}
         updateView=null
@@ -282,11 +285,33 @@ class Main:Activity(){
     override fun onBackPressed(){
         if(tab!=0)show(0) else super.onBackPressed()
     }
+    private fun iconButton(f:Food):TextView = TextView(this).apply {
+        textSize=27f
+        gravity=Gravity.CENTER
+        background=shape(bg,14)
+        isFocusable=true
+        fun renderIcon(){
+            val icon=foodIcon(f.title,db.get(iconKey(f.title),""))
+            text=icon.symbol
+            contentDescription="Change icon for ${f.title}: ${icon.label}"
+        }
+        renderIcon()
+        setOnClickListener {
+            val icons=FoodIcon.values()
+            val choices=icons.map { "${it.symbol}   ${it.label}" } + "Automatic"
+            AlertDialog.Builder(this@Main).setTitle("Icon for ${f.title}")
+                .setItems(choices.toTypedArray()){ _, i ->
+                    db.chooseIcon(f.title,icons.getOrNull(i))
+                    if(tab==0)show(0) else refreshEntry?.invoke()
+                }.setNegativeButton("Cancel",null).show()
+        }
+    }
     fun LinearLayout.foodLine(f:Food,add:Boolean){
         val r=row()
         r.setPadding(0,px(9),0,px(9))
+        r.addView(iconButton(f),LinearLayout.LayoutParams(px(48),px(48)))
         val desc=stack()
-        r.put(desc)
+        r.put(desc,10)
         desc.label(f.title,16,ink,true)
         desc.label(f.portionLabel()+(f.value(1)?.let{"  ·  "+it.displayNumber()+" g protein"}?:""),13,dim)
         val right=r.label(f.value(0)!!.displayNumber()+" kcal   ›",14,palette.calories,true)
@@ -314,6 +339,30 @@ class Main:Activity(){
         }
         put(track,7,px(8))
     }
+    private fun showContributors(entries:List<Food>, index:Int){
+        val unit=if(index==0)"kcal" else "g"
+        val items=contributors(entries,index)
+        val missing=entries.count{it.value(index)==null}
+        val body=stack().apply{setPadding(px(20),px(4),px(20),px(12))}
+        body.label("${total(entries,index).displayNumber()} $unit logged · ${day.format(DateTimeFormatter.ofPattern("MMM d"))}",16,accent,true)
+        if(items.isEmpty())body.label("No known contributions for this day.",15,dim)
+        items.forEach{(title,value)->
+            val line=body.row()
+            val icon=foodIcon(title,db.get(iconKey(title),""))
+            line.addView(TextView(this).apply{text=icon.symbol;textSize=22f;gravity=Gravity.CENTER},px(38),px(44))
+            line.label(title,15,ink,true)
+            line.label("${value.displayNumber()} $unit",16,palette.labels[index],true).apply{
+                layoutParams=LinearLayout.LayoutParams(-2,-2)
+                setPadding(px(10),0,0,0)
+            }
+            body.put(View(this).apply{setBackgroundColor(palette.divider)},4,px(1))
+        }
+        if(missing>0)body.label("Entries without ${names[index].lowercase()} data: $missing. Not counted.",13,dim)
+        val dialog=AlertDialog.Builder(this).setTitle("${names[index]} by food")
+            .setView(ScrollView(this).apply{addView(body)}).setPositiveButton("Done",null).show()
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(shape(card,22),px(12)))
+        dialog.getButton(-1).setTextColor(accent)
+    }
     fun today(){
         val entries=db.foods(day)
         val kcal=total(entries,0)
@@ -321,6 +370,8 @@ class Main:Activity(){
         val target=goal(0)
         page.panel().apply{
             val hero=row()
+            hero.isFocusable=true
+            hero.setOnClickListener{showContributors(entries,0)}
             val summary=stack()
             hero.put(summary)
             summary.label(if(left>=0)"Calories left" else "Calories over goal",15,dim,true)
@@ -346,12 +397,14 @@ class Main:Activity(){
                 val line=row()
                 pair.forEach{i->
                     val b=stack();line.put(b,14)
-                    b.label(names[i],14,palette.labels[i],true)
+                    b.isFocusable=true
+                    b.setOnClickListener{showContributors(entries,i)}
+                    b.label(names[i]+"  ›",14,palette.labels[i],true)
                     b.label("${total(entries,i).displayNumber()} / ${goal(i).displayNumber()} g",14)
                     b.meter(total(entries,i),goal(i),palette.fills[i])
                 }
             }
-            if(entries.any{it.values.drop(1).contains(null)}) label("Totals include only known nutrients.",12,dim)
+            label("Tap a total to see foods. Only known values count.",12,dim)
         }
         page.row().apply{action("+ Add food",true){show(1)};action("Quick calories"){quick()}}
         page.label("Meals",20,ink,true)
@@ -625,10 +678,7 @@ class Main:Activity(){
             val kcal=fields[0]?.num()
             val u=unit.selectedItemPosition
             preview.text=if(amount>0 && base>0 && kcal!=null && u in 0..2){
-                val ratio=factor(amount,u,base)
-                val protein=fields[1]?.num()?.let{" · "+(it*ratio).displayNumber()+" g protein"}?:""
-                val serving=if(ratio==1.0)"serving" else "servings"
-                (kcal*ratio).displayNumber()+" kcal"+protein+"\n"+(ratio*base).displayNumber()+" g  ·  "+ratio.pretty()+" "+serving
+                Food("",base=base,amount=amount,unit=u,values=fields.map{it?.num()}).macroPreview()
             }else if(volume) "Enter the weight of 100 mL below" else "Enter the portion and label calories"
         }
         val listener=object:android.text.TextWatcher{
@@ -636,13 +686,13 @@ class Main:Activity(){
             override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
             override fun afterTextChanged(s:android.text.Editable?){}
         }
-        listOfNotNull(qty,basis,fields[0],fields[1]).forEach{it.addTextChangedListener(listener);it.setSelectAllOnFocus(true)}
+        (listOf(qty,basis)+fields.filterNotNull()).forEach{it.addTextChangedListener(listener);it.setSelectAllOnFocus(true)}
         unit.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
             override fun onItemSelected(p:AdapterView<*>?,v:View?,i:Int,id:Long){update()}
             override fun onNothingSelected(p:AdapterView<*>?){}
         }
         update()
-        val heading=when{source!=null->"Check product";scan!=null->"Check label";quick->"Quick calories";f.id!=0L->"Edit food";else->"Add food"}
+        val heading=when{source=="Manual entry"->"Save to My foods";source!=null->"Check product";scan!=null->"Check label";quick->"Quick calories";f.id!=0L->"Edit food";else->"Add food"}
         val logNow=CheckBox(this).apply{text="Also log this portion in the diary";isChecked=true}
         if(saving)form.addView(logNow,1)
         val dialog=AlertDialog.Builder(this).setTitle(heading+" · "+day.format(DateTimeFormatter.ofPattern("MMM d")))
@@ -725,7 +775,7 @@ class Main:Activity(){
         picker.setOnClickListener{selectMeal(meal){meal=it;picker.text="$meal  ▾"}}
         page.label("Add directly",14,dim,true)
         page.row().apply{
-            action("Manual entry"){edit(Food("",meal))}
+            action("Manual entry"){edit(Food("",meal),source="Manual entry")}
             action("Quick calories"){quick()}
             action("Scan"){AlertDialog.Builder(this@Main).setTitle("Scan a package")
                 .setItems(arrayOf("Scan barcode","Scan nutrition label")){_,i->if(i==0)barcodeMenu() else scanMenu()}.show()}
@@ -762,7 +812,7 @@ class Main:Activity(){
             picker.text="$meal  ▾"
             foods.removeAllViews()
             val saved=db.foods(null,true)
-            if(saved.isEmpty())foods.label("Scan a label or barcode to save a food here.",15,dim)
+            if(saved.isEmpty())foods.label("Use Manual entry or Scan to save a food here.",15,dim)
             saved.forEach{item->
                 foods.action(item.title+" · "+item.values[0]!!.displayNumber()+" kcal / "+item.base.displayNumber()+" g"){
                     edit(item.copy(meal=meal,id=0))
@@ -773,9 +823,16 @@ class Main:Activity(){
                 }}
             }
             history.removeAllViews()
-            val recent=db.foods(null).filter{it.title!="Quick calories"}.distinctBy{it.title.lowercase()}.take(25)
-            if(recent.isEmpty())history.label("Foods you log will appear here.",15,dim)
-            else recent.forEach{history.foodLine(it,true)}
+            fun loadRecent(offset:Int){
+                val recent=db.foods(null,recentOffset=offset)
+                if(recent.isEmpty() && offset==0)history.label("Foods you log will appear here.",15,dim)
+                recent.take(25).forEach{history.foodLine(it,true)}
+                if(recent.size>25)history.action("Show older foods"){
+                    history.removeViewAt(history.childCount-1)
+                    loadRecent(offset+25)
+                }
+            }
+            loadRecent(0)
         }
         refreshEntry?.invoke()
         local.setOnClickListener{switch(1)}
@@ -931,7 +988,23 @@ class Main:Activity(){
             }
         }
     }
+    private fun checkpoint()=android.util.AtomicFile(java.io.File(noBackupFilesDir,"before-update.json"))
+    private fun prepareInstaller(item:Update):Intent {
+        val intent=verifiedInstaller(item)
+        val data=Diary(applicationContext).use { diary ->
+            var json=""
+            diary.transaction { json=diary.backup() }
+            json.toByteArray()
+        }
+        val file=checkpoint()
+        val output=file.startWrite()
+        try { output.write(data);file.finishWrite(output) }
+        catch(e:Exception){file.failWrite(output);throw e}
+        check(file.readFully().contentEquals(data))
+        return intent
+    }
     private fun installUpdate(item:Update){
+        if(savePendingGoals?.invoke()==false)return
         if(!packageManager.canRequestPackageInstalls()){
             confirm("Allow MacroTracker II to install updates, then return and tap Download again.","Open settings"){
                 runCatching{startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,android.net.Uri.parse("package:$packageName")))}
@@ -939,7 +1012,7 @@ class Main:Activity(){
             }
             return
         }
-        task("Verifying download…","Download or verification failed. Nothing was installed.",{verifiedInstaller(item)}){intent->
+        task("Verifying update and saving a recovery copy…","Update or backup failed. Nothing was installed.",{prepareInstaller(item)}){intent->
             runCatching{startActivity(intent)}.onFailure{toast("Could not open the Android installer. Retry from Settings.")}
         }
     }
@@ -1003,16 +1076,18 @@ class Main:Activity(){
             }}
         }
         form.label("Tap a nutrient to move it up",14,dim);refresh()
-        form.action("Save goals",true){
-            if(inputs.any{(it.num()?:0.0)<=0})toast("Goals must be positive whole numbers")
-            else{
-                db.transaction{
-                    inputs.forEachIndexed{i,v->db.set(names[i],v.num().toString().removeSuffix(".0"))}
-                    db.set("fiber",fiber.isChecked.toString());db.set("order",sequence.joinToString(""))
-                }
-                show(0)
+        savePendingGoals={
+            if(inputs.any{(it.num()?:0.0)<=0}){
+                toast("Enter positive whole numbers to save your goals")
+                false
+            }else{
+                val goals=inputs.mapIndexed{i,v-> names[i] to v.num().toString().removeSuffix(".0") } +
+                    listOf("fiber" to fiber.isChecked.toString(),"order" to sequence.joinToString(""))
+                if(goals.any{(k,v)->db.get(k,"")!=v})db.transaction{goals.forEach{(k,v)->db.set(k,v)}}
+                true
             }
         }
+        form.action("Save goals",true){show(0)}
         page.panel().apply{
             label("USDA FoodData Central",17,ink,true)
             fun status()=when{
@@ -1042,17 +1117,18 @@ class Main:Activity(){
         }
         page.panel().apply{
             label("Local data",18,ink,true)
-            label("Mark II backups include your diary, weights and goals in readable JSON. Save privately.",14,dim)
-            action("Export backup"){document(true)}
+            label("Backups include your diary, recent foods, My foods, icons, weights and goals. Save privately. Uninstalling removes local copies.",14,dim)
+            action("Export backup"){if(savePendingGoals?.invoke()!=false)document(true)}
+            if(checkpoint().baseFile.exists())action("Export pre-update backup"){document(true,true)}
             action("Restore Mark II backup"){document(false)}
         }
     }
-    fun document(export:Boolean){
+    fun document(export:Boolean,previous:Boolean=false){
         val intent=Intent(if(export)Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT)
         intent.addCategory(Intent.CATEGORY_OPENABLE)
         intent.type=if(export)"application/json" else "*/*"
-        if(export)intent.putExtra(Intent.EXTRA_TITLE,"MacroTracker-II-${LocalDate.now()}.json")
-        startActivityForResult(intent,if(export)10 else 11)
+        if(export)intent.putExtra(Intent.EXTRA_TITLE,"MacroTracker-II-${if(previous)"before-update-" else ""}${LocalDate.now()}.json")
+        startActivityForResult(intent,if(previous)12 else if(export)10 else 11)
     }
     override fun onActivityResult(code:Int,result:Int,data:Intent?){
         super.onActivityResult(code,result,data)
@@ -1065,12 +1141,12 @@ class Main:Activity(){
         val uri=data?.data?:return
         if(code==33){readBarcode(uri);return}
         if(code==31){recognize(uri);return}
-        if(code==10){
-            runCatching{requireNotNull(contentResolver.openOutputStream(uri,"wt")).bufferedWriter().use{it.write(db.backup())}}
+        if(code==10 || code==12){
+            runCatching{requireNotNull(contentResolver.openOutputStream(uri,"wt")).bufferedWriter().use{it.write(if(code==12)String(checkpoint().readFully()) else db.backup())}}
                 .onSuccess{toast("Backup saved")}.onFailure{toast("Could not write backup")}
         } else if(code==11)confirm("Replace diary, weights, goals and any saved foods included in this backup? Export a backup first.","Restore"){
             runCatching{db.restore(requireNotNull(contentResolver.openInputStream(uri)).bufferedReader().use{it.readText()})}
-                .onSuccess{toast("Restored");show(0)}.onFailure{toast("Restore failed. Diary unchanged.")}
+                .onSuccess{savePendingGoals=null;toast("Restored");show(0)}.onFailure{toast("Restore failed. Diary unchanged.")}
         }
     }
 }

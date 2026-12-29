@@ -60,3 +60,33 @@ fun weeklyChange(points: List<Pair<LocalDate, Double>>): Double? {
     }
     return if (variance > 0) covariance / variance * 7 else null
 }
+
+fun Food.macroPreview(): String {
+    fun grams(i: Int) = names[i] + " " + (value(i)?.let { "${it.displayNumber()} g" } ?: "—")
+    return "${value(0)?.displayNumber() ?: "—"} kcal\n${grams(1)}  ·  ${grams(2)}\n${grams(3)}  ·  ${grams(4)}"
+}
+
+enum class FoodIcon(val symbol: String, val label: String, terms: String) {
+    PACKAGE("📦", "Package", "chips crisps snack snacks cracker crackers cookie cookies bar bars soda pizza soup sauce breaded cereal candy chocolate powder shake yogurt yoghurt biscuit biscuits sandwich sandwiches granola fries"),
+    POTATO("🥔", "Potato", "potato potatoes yam yams"),
+    MEAT("🥩", "Meat", "beef steak steaks pork bacon ham chicken turkey poultry lamb sausage sausages salmon shrimp tuna fish tilapia duck venison brisket ribs groundbeef meat meatballs"),
+    FRUIT("🍎", "Fruit", "fruit apple apples banana bananas mango mangoes orange oranges pineapple pineapples watermelon melon peach peaches pear pears strawberries strawberry berry berries blueberries blueberry raspberry raspberries cherries grapes grape kiwi avocado lemon lime plum plums grapefruit"),
+    VEG("🥦", "Vegetable", "vegetable vegetables veggie veggies broccoli carrot carrots tomato tomatoes onion onions cabbage spinach cauliflower lettuce kale zucchini cucumber cucumbers asparagus peas pepper peppers mushroom mushrooms celery bean beans lentil lentils squash greens"),
+    GRAIN("🌾", "Grain", "grain grains rice barley quinoa wheat oat oats oatmeal bread toast pasta noodle noodles corn rye bulgur spaghetti tortilla tortillas bagel bagels"),
+    UNKNOWN("❓", "Unknown", "");
+    val words = terms.split(' ').toSet()
+}
+fun iconKey(title: String) = "icon:" + title.trim().lowercase()
+private val foodWord = Regex("[\\p{L}]+")
+fun foodIcon(title: String, overrideName: String?): FoodIcon {
+    FoodIcon.values().firstOrNull { it.name == overrideName }?.let { return it }
+    val words = foodWord.findAll(title.substringBefore('·').lowercase()).map { it.value }.toSet()
+    return FoodIcon.values().firstOrNull { icon -> words.any { it in icon.words } } ?: FoodIcon.UNKNOWN
+}
+
+// Sum all portions before display truncation. Keep suppliers in the title.
+fun contributors(entries: List<Food>, nutrient: Int): List<Pair<String,Double>> =
+    entries.filter { (it.value(nutrient) ?: 0.0) > 0.0 }
+        .groupBy { it.title.trim().lowercase() }.values
+        .map { it.first().title to total(it,nutrient) }
+        .sortedByDescending { it.second }
