@@ -1,6 +1,6 @@
 # MacroTracker
 
-> **Development is currently paused.**
+> **Discontinued.** The original Flutter app (Mark I) is no longer maintained. [MacroTracker II](https://github.com/kingkoolaid96/MacroTracker/releases/tag/macrotracker-ii) is its official successor. This branch preserves the original source for reference.
 
 MacroTracker is a local-first Flutter nutrition tracker built around personal calorie and nutrient goals, a compact dashboard, and an editable daily food log.
 
