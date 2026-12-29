@@ -1,5 +1,9 @@
 # MacroTracker II
 
+**[Download MacroTracker II for Android](https://github.com/kingkoolaid96/MacroTracker/releases/tag/macrotracker-ii)** · [Active development](https://github.com/kingkoolaid96/MacroTracker/tree/rewrite)
+
+MacroTracker II is the officially maintained version. The [original Flutter app (Mark I)](https://github.com/kingkoolaid96/MacroTracker/tree/legacy) is discontinued. MacroTracker II installs separately and does not automatically transfer your Mark I diary.
+
 Native Kotlin and Android SQLite. The test application ID is `dev.koolaid.macrotracker.rewrite`. Installs alongside Mark I. Android 8 or newer. GPL-3.0-only. AI-assisted development.
 
 ## Using the test build
