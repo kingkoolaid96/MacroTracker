@@ -6,6 +6,9 @@ import android.graphics.*
 import android.graphics.drawable.GradientDrawable
 import android.os.Bundle
 import android.text.InputType
+import android.text.SpannableString
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
 import android.view.*
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
@@ -127,7 +130,7 @@ class Main:Activity(){
     fun LinearLayout.panel()=stack().also{
         it.background=shape(card);it.setPadding(px(16),px(12),px(16),px(16));put(it,12)
     }
-    fun LinearLayout.label(s:String,size:Int=15,c:Int=ink,bold:Boolean=false)=TextView(this@Main).also{
+    fun LinearLayout.label(s:CharSequence,size:Int=15,c:Int=ink,bold:Boolean=false)=TextView(this@Main).also{
         it.text=s;it.textSize=size.toFloat();it.setTextColor(c)
         if(bold)it.setTypeface(Typeface.DEFAULT,Typeface.BOLD)
         put(it,5)
@@ -312,7 +315,12 @@ class Main:Activity(){
         val desc=stack()
         r.put(desc,10)
         desc.label(f.title,16,ink,true)
-        desc.label(f.entryLabel(),13,dim)
+        val ranges=mutableListOf<Triple<Int,Int,Int>>()
+        val detail=SpannableString(f.entryLabel { i,start,end -> ranges.add(Triple(i,start,end)) })
+        for((i,start,end) in ranges){
+            detail.setSpan(ForegroundColorSpan(palette.labels[i]),start,end,Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        desc.label(detail,13,dim)
         val right=r.label(f.value(0)!!.displayNumber()+" kcal   ›",14,palette.calories,true)
         right.gravity=Gravity.END
         right.layoutParams=LinearLayout.LayoutParams(-2,-2)

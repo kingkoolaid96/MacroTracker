@@ -16,9 +16,14 @@ fun Double.displayNumber(decimals: Int = 0): String {
 }
 fun Double.pretty() = displayNumber(2)
 fun Food.portionLabel() = amount.displayNumber(if (unit == 0) 0 else 2) + " " + units[unit]
-fun Food.entryLabel(): String {
-    fun grams(i: Int) = value(i)?.displayNumber() ?: "—"
-    return "${portionLabel()} · P:${grams(1)} C:${grams(2)} F:${grams(3)}"
+fun Food.entryLabel(onMacro: (index: Int, start: Int, end: Int) -> Unit = { _, _, _ -> }) = buildString {
+    append(portionLabel()).append(" · ")
+    for (i in 1..3) {
+        if (i > 1) append(" / ")
+        val start = length
+        append(value(i)?.displayNumber() ?: "—").append(names[i].first())
+        onMacro(i, start, length)
+    }
 }
 
 private val wholeInput = Regex("[0-9]+")
