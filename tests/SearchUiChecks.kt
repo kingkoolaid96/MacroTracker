@@ -38,8 +38,8 @@ fun main() {
     state.toggle(group)
     check(state.visible(group) == listOf(apple, unknown))
     val label = apple.resultLabel(group.title)
-    listOf("Pink Lady Apples", "Orchard", "USDA", "52.32 kcal", "100 g", "Protein <0.01 g",
-        "Carbs 13.5 g", "Fat 0 g", "Fiber —").forEach { check(it in label) { label } }
+    listOf("Pink Lady Apples", "Orchard", "USDA", "52 kcal", "100 g", "Protein <1 g",
+        "Carbs 13 g", "Fat 0 g", "Fiber —").forEach { check(it in label) { label } }
     check("100 mL" in liquid.resultLabel())
     check("Check basis" in unknown.resultLabel() && "100 g" !in unknown.resultLabel())
     state.changed(0)
@@ -70,5 +70,22 @@ fun main() {
     state.finish(current, emptyList(), emptyList(), UsdaStatus.CONNECTED)
     state.finish(obsolete, emptyList(), emptyList(), UsdaStatus.DENIED)
     check(state.lastUsda == UsdaStatus.CONNECTED)
+    check(275.85.displayNumber() == "275" && 32.99.displayNumber() == "32")
+    check(0.75.displayNumber() == "<1" && 0.0.displayNumber() == "0")
+    check(1.239.pretty() == "1.23" && 0.005.pretty() == "<0.01")
+    check(food.copy(amount=28.349).portionLabel() == "28 g")
+    check(food.copy(amount=1.239, unit=1).portionLabel() == "1.23 oz")
+    check(food.copy(amount=0.55, unit=2).portionLabel() == "0.55 serving")
+    check(total(List(4) { food }, 0).displayNumber() == "209")
+    check(food.values == listOf(52.32, 0.003, 13.5, 0.0, null))
+    // Untouched fields retain the precise source even though the editor displays less.
+    check(numericValue("51", 51.9) == 51.9) { "Untouched provider calories lost precision" }
+    check(numericValue("<1", 0.003) == 0.003)
+    check(numericValue("51", null) == 51.0)
+    check(numericValue("0",null) == 0.0 && numericValue("",null) == null)
+    check(numericValue("51.9",null) == null && numericValue(".5",null) == null)
+    check(numericValue(".5",null,2) == 0.5 && numericValue("1,25",null,2) == 1.25)
+    check(numericValue("1.257",null,2) == null && numericValue("1e8",null) == null)
+    check(numericValue("1.23",1.239,2) == 1.239)
     println("Search UI checks passed")
 }

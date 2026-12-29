@@ -12,12 +12,23 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.*
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.concurrent.thread
 
-fun Double.pretty()=String.format(Locale.US,"%.2f",this).trimEnd('0').trimEnd('.')
 fun EditText.str()=text.toString().trim()
-fun EditText.num()=str().replace(',','.').toDoubleOrNull()?.takeIf{it.isFinite() && it>=0}
+private fun EditText.num(places:Int=0)=numericValue(str(),tag as? Double,places)
+private fun EditText.draftText():String?=if(tag is Double)null else text.toString()
+private fun EditText.bindNumber(original:Double?,places:Int=0):EditText=apply{
+    // Use a numeric keyboard, but keep pasted text intact for validation, including <1 labels.
+    setRawInputType(InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_DECIMAL)
+    setSelectAllOnFocus(true)
+    setText(original?.displayNumber(places).orEmpty())
+    tag=original
+    addTextChangedListener(object:android.text.TextWatcher{
+        override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+        override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){tag=null}
+        override fun afterTextChanged(s:android.text.Editable?){}
+    })
+}
 val tabs=listOf("Diary","Add food","Weight","Settings")
 val defaults=listOf("2800","185","335","80","30")
 
@@ -39,10 +50,10 @@ class Main:Activity(){
     }
     // Only in memory across configuration changes. Never write drafts or account data to backups.
     private data class Editor(val food:Food,val quick:Boolean,val photo:Bitmap?,val scan:Label?,val source:String?,
-        val values:List<String>,val meal:String,val unit:Int,val expanded:Boolean,val log:Boolean,val scroll:Int)
+        val values:List<String?>,val meal:String,val unit:Int,val expanded:Boolean,val log:Boolean,val scroll:Int)
     private class Draft {
         var editor:Editor?=null
-        var goals:List<String>?=null
+        var goals:List<String?>?=null
         var sequence:List<Int>?=null
         var fiber:Boolean?=null
         var weight:String?=null
@@ -81,7 +92,7 @@ class Main:Activity(){
     private var refreshEntry:(()->Unit)?=null
     private lateinit var sessionSummary:TextView
     private fun updateSummary(){
-        sessionSummary.text=if(loggedCount==0) "Log one or more foods" else "$loggedCount logged · ${loggedKcal.pretty()} kcal"
+        sessionSummary.text=if(loggedCount==0) "Log one or more foods" else "$loggedCount logged · ${loggedKcal.displayNumber()} kcal"
     }
     private fun hideKeyboard(view:View){
         getSystemService(InputMethodManager::class.java).hideSoftInputFromWindow(view.windowToken,0)
@@ -133,12 +144,12 @@ class Main:Activity(){
         it.isSingleLine=true;it.hint=hintText;it.setText(s);it.setTextColor(ink);it.setHintTextColor(dim)
         it.finishTyping();it.setSelectAllOnFocus(number);it.minHeight=px(48);it.textSize=16f;put(it,4)
     }
-    fun LinearLayout.numberRow(caption: String, hint: String, value: String): EditText {
+    fun LinearLayout.numberRow(caption: String, hint: String, value: Double?): EditText {
         val row = stack(true)
         row.setPadding(px(12), px(3), px(12), px(3))
         put(row, 8)
         val title = row.label(caption, 15, ink, true)
-        val input = row.field(hint, value).apply {
+        val input = row.field(hint, number=false).bindNumber(value).apply {
             id = View.generateViewId()
             background = null
             setPadding(0, 0, 0, 0)
@@ -277,8 +288,8 @@ class Main:Activity(){
         val desc=stack()
         r.put(desc)
         desc.label(f.title,16,ink,true)
-        desc.label(f.amount.pretty()+" "+units[f.unit]+(f.value(1)?.let{"  ·  "+it.pretty()+" g protein"}?:""),13,dim)
-        val right=r.label(f.value(0)!!.pretty()+" kcal   ›",14,palette.calories,true)
+        desc.label(f.portionLabel()+(f.value(1)?.let{"  ·  "+it.displayNumber()+" g protein"}?:""),13,dim)
+        val right=r.label(f.value(0)!!.displayNumber()+" kcal   ›",14,palette.calories,true)
         right.gravity=Gravity.END
         right.layoutParams=LinearLayout.LayoutParams(-2,-2)
         right.setPadding(px(8),0,0,0)
@@ -313,8 +324,8 @@ class Main:Activity(){
             val summary=stack()
             hero.put(summary)
             summary.label(if(left>=0)"Calories left" else "Calories over goal",15,dim,true)
-            summary.label(kotlin.math.abs(left).pretty(),38,if(left>=0)palette.calories else palette.error,true)
-            summary.label(kcal.pretty()+" eaten of "+target.pretty()+" kcal",14,dim)
+            summary.label(kotlin.math.abs(left).displayNumber(),38,if(left>=0)palette.calories else palette.error,true)
+            summary.label(kcal.displayNumber()+" eaten of "+target.displayNumber()+" kcal",14,dim)
             hero.addView(object:View(this@Main){
                 val brush=Paint(Paint.ANTI_ALIAS_FLAG)
                 override fun onDraw(canvas:Canvas){
@@ -336,7 +347,7 @@ class Main:Activity(){
                 pair.forEach{i->
                     val b=stack();line.put(b,14)
                     b.label(names[i],14,palette.labels[i],true)
-                    b.label("${total(entries,i).pretty()} / ${goal(i).pretty()} g",14)
+                    b.label("${total(entries,i).displayNumber()} / ${goal(i).displayNumber()} g",14)
                     b.meter(total(entries,i),goal(i),palette.fills[i])
                 }
             }
@@ -355,7 +366,7 @@ class Main:Activity(){
             }else page.panel().apply{
                 val header=row()
                 header.label(group,18,ink,true)
-                header.label(total(items,0).pretty()+" kcal",15,dim,true).gravity=Gravity.END
+                header.label(total(items,0).displayNumber()+" kcal",15,dim,true).gravity=Gravity.END
                 items.forEach{foodLine(it,false)}
                 action("+ Add to "+group){meal=group;show(1)}
             }
@@ -563,7 +574,7 @@ class Main:Activity(){
         val title=form.field("e.g. Brown rice",f.title,false)
         val portion=form.label("Amount eaten",15,accent,true)
         val amountRow=form.row()
-        val qty=amountRow.field("Amount",f.amount.toString().removeSuffix(".0"))
+        val qty=amountRow.field("Amount",number=false).bindNumber(f.amount,if(f.unit==0)0 else 2)
         val unit=amountRow.choice(listOf("grams","ounces","servings"),f.unit)
         val preview=form.label("",15,palette.calories,true)
         val details=stack()
@@ -584,28 +595,40 @@ class Main:Activity(){
         val info=details.label("Label values per serving",17,ink,true)
         val help=details.label("Enter the grams and calories for one serving. Other nutrients are optional.",13,dim)
         val basis=details.numberRow("Serving weight (g)", "Grams",
-            if(f.base<=0)"" else f.base.toString().removeSuffix(".0"))
+            f.base.takeIf{it>0})
         if(volume){
             portion.text="Amount eaten · 1 serving = 100 mL"
             help.text="Enter the measured weight of 100 mL in grams. Do not assume 100 g. If unknown, cancel."
         }
+        if(f.values.any{it!=null && it%1.0!=0.0} || f.base%1.0!=0.0)
+            help.text=help.text.toString()+" Unedited values keep their full precision."
         if(quick)listOf(titleLabel,title,portion,amountRow,info,help,basis.parent as View,preview).forEach{it.visibility=View.GONE}
         val fields=names.indices.map { i ->
             if (!quick || i == 0) {
                 details.numberRow(nutrientCaption(i), if (i == 0) "Required" else "Optional",
-                    f.values[i]?.toString()?.removeSuffix(".0") ?: "")
+                    f.values[i])
             } else null
         }
+        fun amountValue():Double? {
+            val selectedUnit=unit.selectedItemPosition
+            val places=if(selectedUnit==0)0 else 2
+            if(selectedUnit!=f.unit && qty.tag is Double) {
+                // Never reinterpret a hidden fraction as another unit.
+                if(qty.str().toDoubleOrNull()!=f.amount) return null
+                return numericValue(qty.str(),null,places)
+            }
+            return qty.num(places)
+        }
         fun update(){
-            val amount=qty.num()?:0.0
+            val amount=amountValue()?:0.0
             val base=basis.num()?:0.0
             val kcal=fields[0]?.num()
             val u=unit.selectedItemPosition
             preview.text=if(amount>0 && base>0 && kcal!=null && u in 0..2){
                 val ratio=factor(amount,u,base)
-                val protein=fields[1]?.num()?.let{" · "+(it*ratio).pretty()+" g protein"}?:""
+                val protein=fields[1]?.num()?.let{" · "+(it*ratio).displayNumber()+" g protein"}?:""
                 val serving=if(ratio==1.0)"serving" else "servings"
-                (kcal*ratio).pretty()+" kcal"+protein+"\n"+(ratio*base).pretty()+" g  ·  "+ratio.pretty()+" "+serving
+                (kcal*ratio).displayNumber()+" kcal"+protein+"\n"+(ratio*base).displayNumber()+" g  ·  "+ratio.pretty()+" "+serving
             }else if(volume) "Enter the weight of 100 mL below" else "Enter the portion and label calories"
         }
         val listener=object:android.text.TextWatcher{
@@ -631,13 +654,13 @@ class Main:Activity(){
         val inputs=listOfNotNull(title,qty,basis)+fields.filterNotNull()
         val scroll=form.parent as ScrollView
         restored?.editor?.let{ draft ->
-            inputs.zip(draft.values).forEach{(input,text)->input.setText(text)}
+            inputs.zip(draft.values).forEach{(input,text)->if(text!=null)input.setText(text)}
             unit.setSelection(draft.unit);selected=draft.meal;picker.text="Meal   ·   $selected   ▾"
             if(simple && draft.expanded)toggleDetails?.performClick()
             logNow.isChecked=draft.log
             scroll.post{scroll.scrollTo(0,draft.scroll)}
         }
-        editorDraft={Editor(f,quick,photo,scan,source,inputs.map{it.text.toString()},selected,
+        editorDraft={Editor(f,quick,photo,scan,source,inputs.map{it.draftText()},selected,
             unit.selectedItemPosition,details.visibility==View.VISIBLE,logNow.isChecked,scroll.scrollY)}
         dialog.setOnDismissListener{editorDraft=null}
         if(quick){
@@ -651,12 +674,12 @@ class Main:Activity(){
                 input.requestFocus();input.error=message
             }
             if(title.str().isEmpty())return@setOnClickListener invalid(title,"Name this food")
-            val a=qty.num()?:0.0
+            val a=amountValue()?:0.0
             val b=basis.num()?:0.0
-            if(a<=0)return@setOnClickListener invalid(qty,"Enter a positive amount")
-            if(b<=0)return@setOnClickListener invalid(basis,"Enter grams per serving")
+            if(a<=0)return@setOnClickListener invalid(qty,if(unit.selectedItemPosition==0)"Enter a positive whole number of grams" else "Enter an amount with up to two decimals")
+            if(b<=0)return@setOnClickListener invalid(basis,"Enter whole grams per serving")
             fields.forEachIndexed{i,v->if(v!=null && (i==0 || v.str().isNotEmpty()) && v.num()==null)
-                return@setOnClickListener invalid(v,"Enter a number of zero or more")}
+                return@setOnClickListener invalid(v,"Enter a whole number of zero or more")}
             val item=Food(title.str(),selected,b,a,unit.selectedItemPosition,fields.map{it?.num()},f.id,f.code)
             if(names.indices.any{item.value(it)?.isFinite()==false}){toast("Portion too large");return@setOnClickListener}
             if(saving && db.foods(null,true).any{it.title.equals(item.title,true) && it.code.isNotEmpty() && it.code!=item.code}){
@@ -741,7 +764,7 @@ class Main:Activity(){
             val saved=db.foods(null,true)
             if(saved.isEmpty())foods.label("Scan a label or barcode to save a food here.",15,dim)
             saved.forEach{item->
-                foods.action(item.title+" · "+item.values[0]!!.pretty()+" kcal / "+item.base.pretty()+" g"){
+                foods.action(item.title+" · "+item.values[0]!!.displayNumber()+" kcal / "+item.base.displayNumber()+" g"){
                     edit(item.copy(meal=meal,id=0))
                 }
                 if(item.code.isNotEmpty())foods.action("Check OFF / contribute · "+item.code){offer(item)}
@@ -862,11 +885,12 @@ class Main:Activity(){
         val current=history.find{it.first==day}
         val form=page.panel()
         form.label("Weight in pounds",16,accent,true)
-        val input=form.field("lb",restored?.weight?:current?.second?.pretty()?:"")
-        pageDraft={it.weight=input.text.toString()}
+        val input=form.field("lb",number=false).bindNumber(current?.second,2)
+        restored?.weight?.let{input.setText(it)}
+        pageDraft={it.weight=input.draftText()}
         form.action(if(current==null)"Save weight" else "Update weight",true){
-            val w=input.num()
-            if(w==null || w<=0)toast("Enter a positive weight")
+            val w=input.num(2)
+            if(w==null || w<=0)toast("Enter a positive weight with up to two decimals")
             else {db.writableDatabase.execSQL("REPLACE INTO weights VALUES(?,?)",arrayOf(day.toString(),w));show()}
         }
         if(current!=null)form.action("Remove weigh-in"){confirm("Delete weight for $day?","Delete"){
@@ -964,7 +988,9 @@ class Main:Activity(){
         val form=page.panel()
         form.label("Daily goals",19,accent,true)
         val inputs=names.mapIndexed{i,s->
-            form.numberRow(nutrientCaption(i), "Goal", restored?.goals?.get(i)?:db.get(s,defaults[i]))
+            form.numberRow(nutrientCaption(i), "Goal", db.get(s,defaults[i]).toDouble()).also{input->
+                restored?.goals?.get(i)?.let{input.setText(it)}
+            }
         }
         val fiber=CheckBox(this).apply{text="Show fiber";isChecked=restored?.fiber?:(db.get("fiber","true")=="true")}
         form.put(fiber)
@@ -978,7 +1004,7 @@ class Main:Activity(){
         }
         form.label("Tap a nutrient to move it up",14,dim);refresh()
         form.action("Save goals",true){
-            if(inputs.any{(it.num()?:0.0)<=0})toast("Goals must be positive")
+            if(inputs.any{(it.num()?:0.0)<=0})toast("Goals must be positive whole numbers")
             else{
                 db.transaction{
                     inputs.forEachIndexed{i,v->db.set(names[i],v.num().toString().removeSuffix(".0"))}
@@ -996,7 +1022,7 @@ class Main:Activity(){
             val notice=label(status(),14,dim)
             val key=field("Enter or replace key",restored?.pendingKey.orEmpty(),false)
             pageDraft={d->
-                d.goals=inputs.map{it.text.toString()};d.sequence=sequence.toList()
+                d.goals=inputs.map{it.draftText()};d.sequence=sequence.toList()
                 d.fiber=fiber.isChecked;d.pendingKey=key.text.toString()
             }
             key.inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD

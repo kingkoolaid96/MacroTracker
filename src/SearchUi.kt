@@ -73,9 +73,7 @@ fun Candidate.forDiary(meal: String, confirmed: String = basis): Food? {
 fun Candidate.resultLabel(title: String = food.title): String {
     fun value(index: Int, unit: String): String {
         val n = food.values[index] ?: return "—"
-        val text = if (n > 0 && n < 0.01) "<0.01" else
-            String.format(java.util.Locale.US, "%.2f", n).trimEnd('0').trimEnd('.')
-        return "$text $unit"
+        return "${n.displayNumber()} $unit"
     }
     val basisText = if (basis == "?") "Check basis" else "per 100 $basis"
     val supplier = if (brand.isBlank() || title.contains(brand, true)) "" else " · $brand"
