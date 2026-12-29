@@ -24,7 +24,7 @@ fun Food.entryLabel(onMacro: (index: Int, start: Int, end: Int) -> Unit = { _, _
         for (i in 1..3) {
             if (i > 1) append(" / ")
             val start = length
-            append(value(i)?.displayNumber() ?: "—").append('\u00A0').append(names[i].first())
+            append(value(i)?.displayNumber() ?: "—").append(names[i].first())
             onMacro(i, start, length)
         }
     }
