@@ -1,6 +1,7 @@
 import dev.koolaid.macrotracker.rewrite.*
 import kotlin.math.abs
 fun main(){
+    checkLoggingSession()
     checkOff()
     checkWeightTrend()
     val rice=Food("Dry brown rice",amount=245.0,values=listOf(370.0,7.5,77.0,2.7,null))
@@ -110,4 +111,20 @@ fun checkWeightTrend() {
     check(weeklyChange(week) == 2.0)
     check(weeklyChange(week + (today.minusDays(6) to 161.0))!! < 2.0)
     check(weeklyChange(week.map { it.first to 160.0 }) == 0.0)
+}
+
+private fun checkLoggingSession() {
+    val date = java.time.LocalDate.of(2026, 1, 2)
+    val session = LoggingSession(date)
+    session.record(51.9)
+    session.record(26.1)
+    session.navigate(date, stayingInAddFood = true)
+    check(session.count == 2 && session.kcal == 78.0)
+    session.navigate(date.plusDays(1), stayingInAddFood = true)
+    check(session.count == 0 && session.kcal == 0.0)
+    val restored = LoggingSession(date, 3, 77.85)
+    restored.navigate(date, stayingInAddFood = true)
+    check(restored.count == 3 && restored.kcal == 77.85)
+    restored.navigate(date, stayingInAddFood = false)
+    check(restored.count == 0 && restored.kcal == 0.0)
 }

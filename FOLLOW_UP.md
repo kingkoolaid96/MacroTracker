@@ -2,14 +2,14 @@
 
 ## Small issues and polish
 
-- Verify online searches on a device. An Open Food Facts test request from the build environment returned HTTP 503. USDA still needs an end-to-end test with a personal key.
+- Recheck provider performance on slow networks. Live Open Food Facts has been exercised on Android; successful USDA use was reported by the owner.
 
-- Rotating the device can dismiss an unsaved entry or reset search results. Save first.
+- Recheck rotation during entry, search and camera handoff. In-memory drafts do not survive process death.
 - The selected day stays open across midnight. Tap Back to today to return to the current date.
-- The weight chart shows the last 30 measurements. Add axis labels and longer ranges.
-- Large histories could benefit from paging. Import and export currently run on the UI thread.
+- The weight chart uses 30 calendar days, not the last 30 entries. Consider longer ranges.
+- Recent foods are paged. Large saved-food libraries and weight histories still load in full. Import and export run on the UI thread.
 - Check narrow navigation labels at high font scales and revisit the existing onBackPressed and scaledDensity deprecation warnings later.
-- Recheck live GitHub delivery after the Mark II channel is published. Older builds need one manual update. Consider cleaning old verified download files in a future release; Android may evict cache contents.
+- Recheck the in-app installation flow after updater changes. Android may evict cached downloads.
 
 ## Later work
 
