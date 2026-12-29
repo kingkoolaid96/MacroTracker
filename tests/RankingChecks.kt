@@ -172,5 +172,8 @@ fun main() {
     check(headings("potato", listOf(row("Potato Chip", "A"), row("Potato Chip", "B"))).size == 2)
     check(headings("roasted almond", listOf(row("Raw Almonds"),row("Roasted Almonds"))).size == 2)
     check(headings("yellow potato", labels.reversed() + yellow).single().primary === yellow)
+    val reversed = listOf("Cherry Tomatoes", "Cherry Tomatos", "Tomato cherry", "Cherry Tomato")
+    check(headings("cherry tomato", reversed.map { row(it, "Market") }).size == 1) { "Alternate plural and order" }
+    check(headings("peach", listOf(row("Peach Juice"), row("Juice Peach"))).size == 2)
     println("Ranking checks passed")
 }

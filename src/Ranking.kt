@@ -23,7 +23,12 @@ private fun identity(item: Candidate, wanted: Set<String>, vocabulary: Set<Strin
         core.first() == head.first() && core.drop(1).none { it in descriptors || it in preparations })
         core.drop(1) + core.first() else core
     val normalized = if (plain) ordered.filter { it in preparations } + ordered.filterNot { it in preparations } else ordered
-    return normalized.map { word -> vocabulary.firstOrNull { it.length > word.length && forms(it, word) } ?: word }
+    // For a two-word plain food only, the query provides a natural order for
+    // inverted labels. Do not reorder ingredients or discard extra qualifiers.
+    val aligned = if (plain && normalized.size == 2 && wanted.size == 2 &&
+        normalized.reversed().zip(wanted).all { (word, term) -> forms(word, term) })
+        normalized.reversed() else normalized
+    return aligned.map { word -> vocabulary.filter { forms(it, word) }.maxByOrNull { it.length } ?: word }
 }
 
 // Allow label rounding and minor crop variation, never infer macros from calories alone.
@@ -55,6 +60,7 @@ private fun forms(a: String, b: String): Boolean {
     if (a == b) return true
     val (short, long) = if (a.length < b.length) a to b else b to a
     if (short.length < 3 || short.first() != long.first()) return false
+    if (short.endsWith("os") && long == short.dropLast(1) + "es") return true
     if (long == short + "s" && !short.endsWith("s")) return true
     return (short.last() in "yosxzf" || short.endsWith("ch") || short.endsWith("sh") ||
         short.endsWith("fe")) && long == plural(short)
