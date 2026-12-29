@@ -13,10 +13,12 @@ source ocr.sh
 fetch build/zxing.jar https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar 8d8064c1636fdaef7189dd9055c7d59950a8940a12f2293956446ec3c109fd82
 # org.json is only used for JVM tests. Android has its own implementation.
 fetch build/json.jar https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar 3cf6cd6892e32e2b4c1c39e0f52f5248a2f5b37646fdfbb79a66b46b618414ed
-compile -classpath "$stdlib:build/zxing.jar:build/json.jar" src/Barcode.kt src/Off.kt src/Model.kt src/Label.kt src/Search.kt src/Releases.kt tests/UpdateChecks.kt tests/SearchChecks.kt tests/Checks.kt -d build/tests.jar
+compile -classpath "$stdlib:build/zxing.jar:build/json.jar" src/Barcode.kt src/Off.kt src/Model.kt src/Label.kt src/Search.kt src/Candidate.kt src/Ranking.kt src/SearchUi.kt tests/RankingChecks.kt tests/SearchUiChecks.kt src/Releases.kt tests/UpdateChecks.kt tests/SearchChecks.kt tests/Checks.kt -d build/tests.jar
 java -cp "build/tests.jar:$stdlib:build/zxing.jar:build/json.jar" ChecksKt
 java -cp "build/tests.jar:$stdlib:build/json.jar" SearchChecksKt
-java -cp "build/tests.jar:$stdlib:build/json.jar" UpdateChecksKt
+for suite in RankingChecksKt SearchUiChecksKt UpdateChecksKt; do
+    java -cp "build/tests.jar:$stdlib:build/json.jar" "$suite"
+done
 mkdir -p build/generated build/rclasses
 "$tools/aapt2" compile --dir res -o build/resources.zip
 "$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml --java build/generated -o build/unsigned.apk build/resources.zip

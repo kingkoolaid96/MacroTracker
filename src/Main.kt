@@ -47,14 +47,14 @@ class Main:Activity(){
         var fiber:Boolean?=null
         var weight:String?=null
         var query=""
-        var provider=0
+        var search:SearchUi?=null
         var section=0
-        var results:List<Food>?=null
         var scroll=0
         var pendingKey=""
         var session:OffSession?=null
         var barcode:String?=null
     }
+    private var activeSearch:SearchUi?=null
     private var restored:Draft?=null
     private var pageDraft:((Draft)->Unit)?=null
     private var editorDraft:(()->Editor)?=null
@@ -199,11 +199,13 @@ class Main:Activity(){
         out.putInt("loggedCount",loggedCount);out.putDouble("loggedKcal",loggedKcal)
         super.onSaveInstanceState(out)
     }
-    override fun onDestroy(){db.close();super.onDestroy()}
+    override fun onDestroy(){activeSearch?.onReady=null;db.close();super.onDestroy()}
     fun show(index:Int=tab){
         currentFocus?.let{hideKeyboard(it)}
         if(index!=1 || tab!=1 || sessionDay!=day){loggedCount=0;loggedKcal=0.0;sessionDay=day}
         updateView=null
+        activeSearch?.onReady=null
+        activeSearch=null
         pageDraft=null
         refreshEntry=null
         tab=index
@@ -564,7 +566,8 @@ class Main:Activity(){
         val unit=amountRow.choice(listOf("grams","ounces","servings"),f.unit)
         val preview=form.label("",15,palette.calories,true)
         val details=stack()
-        val simple=f.values[0]!=null && !quick && !saving
+        val volume=f.base==0.0 && f.unit==2 && !saving && !quick
+        val simple=f.values[0]!=null && !quick && !saving && !volume
         var toggleDetails:View?=null
         if(simple){
             val toggle=form.action("Edit nutrition facts  ▾"){}
@@ -581,6 +584,10 @@ class Main:Activity(){
         val help=details.label("Enter the grams and calories for one serving. Other nutrients are optional.",13,dim)
         val basis=details.numberRow("Serving weight (g)", "Grams",
             if(f.base<=0)"" else f.base.toString().removeSuffix(".0"))
+        if(volume){
+            portion.text="Amount eaten · 1 serving = 100 mL"
+            help.text="Enter the measured weight of 100 mL in grams. Do not assume 100 g. If unknown, cancel."
+        }
         if(quick)listOf(titleLabel,title,portion,amountRow,info,help,basis.parent as View,preview).forEach{it.visibility=View.GONE}
         val fields=names.indices.map { i ->
             if (!quick || i == 0) {
@@ -598,7 +605,7 @@ class Main:Activity(){
                 val protein=fields[1]?.num()?.let{" · "+(it*ratio).pretty()+" g protein"}?:""
                 val serving=if(ratio==1.0)"serving" else "servings"
                 (kcal*ratio).pretty()+" kcal"+protein+"\n"+(ratio*base).pretty()+" g  ·  "+ratio.pretty()+" "+serving
-            }else "Enter the portion and label calories"
+            }else if(volume) "Enter the weight of 100 mL below" else "Enter the portion and label calories"
         }
         val listener=object:android.text.TextWatcher{
             override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){update()}
@@ -711,7 +718,9 @@ class Main:Activity(){
         val query=line.field("Food or brand",restored?.query.orEmpty(),false).apply{setSelectAllOnFocus(true)}
         (query.layoutParams as LinearLayout.LayoutParams).weight=2f
         val button=line.action("Search",true){}
-        val provider=search.choice(listOf("Open Food Facts","USDA FoodData Central"),restored?.provider?:0)
+        val ui=restored?.search?:SearchUi()
+        activeSearch=ui
+        val provider=search.choice(listOf("All sources","USDA FoodData Central","Open Food Facts"),ui.filter)
         val results=stack()
         var section=0
         fun switch(index:Int){
@@ -748,50 +757,85 @@ class Main:Activity(){
         local.setOnClickListener{switch(1)}
         library.setOnClickListener{switch(2)}
         online.setOnClickListener{switch(0)}
-        var lastResults:List<Food>?=null
-        fun render(list:List<Food>?){
-            lastResults=list
+        fun choose(candidate:Candidate){
+            fun open(unit:String){candidate.forDiary(meal,unit)?.let{edit(it)}}
+            if(candidate.basis!="?")return open(candidate.basis)
+            AlertDialog.Builder(this).setTitle("Check the package label")
+                .setMessage("${candidate.food.title}\nOpen Food Facts did not specify the basis. Which matches these values?")
+                .setPositiveButton("Per 100 g"){_,_->open("g")}
+                .setNeutralButton("Per 100 mL"){_,_->open("mL")}
+                .setNegativeButton("Cancel",null).show()
+        }
+        fun render(){
+            button.isEnabled=!ui.loading
+            button.text=if(ui.loading)"…" else "Search"
             results.removeAllViews()
-            if(list==null)results.label("Search unavailable. Check connection or food source and try again.",14,palette.error)
-            else if(list.isEmpty())results.label("No matches with calories. Try another name.")
-            else {
-                results.label("Tap a food to choose your portion.",13,dim)
-                list.forEach{item->
-                    results.action("${item.title}\n${item.values[0]!!.pretty()} kcal per ${item.base.pretty()} g"){
-                        edit(item.copy(meal=meal))
-                    }.apply{gravity=Gravity.START or Gravity.CENTER_VERTICAL;setPadding(px(12),px(10),px(12),px(10))}
-                }
+            ui.warnings.forEach{results.label(it,14,palette.error)}
+            val groups=ui.groups?:return
+            if(groups.isEmpty()){
+                if(ui.warnings.isEmpty())results.label("No matches with calories. Try another name.")
+                return
             }
-        }
-        restored?.results?.let{render(it)}
-        switch(restored?.section?:0)
-        pageDraft={d->
-            d.query=query.text.toString();d.provider=provider.selectedItemPosition
-            d.section=section;d.results=lastResults
-        }
-        query.finishTyping{if(button.isEnabled)button.performClick()}
-        val owner=page
-        button.setOnClickListener{
-            hideKeyboard(query)
-            val q=query.str()
-            val us=provider.selectedItemPosition==1
-            if(q.length<2){toast("Type at least two characters");return@setOnClickListener}
-            if(us && apiKey.isBlank()){toast("Enter your USDA key in Settings first");return@setOnClickListener}
-            val key=apiKey
-            lastResults=null;button.isEnabled=false;button.text="…";results.removeAllViews()
-            thread {
-                val found=runCatching{lookup(q,us,key)}
-                runOnUiThread{
-                    if(!isDestroyed && owner===page){
-                        button.isEnabled=true;button.text="Search"
-                        val list=found.getOrNull()
-                        render(list)
+            results.label("Tap a food to choose your portion.",13,dim)
+            groups.forEach{group->
+                val entries=ui.visible(group)
+                entries.forEachIndexed{i,item->
+                    val title=if(i==0)group.title else item.food.title
+                    results.action(item.resultLabel(title)){choose(item)}.apply{
+                        gravity=Gravity.START or Gravity.CENTER_VERTICAL
+                        setPadding(px(if(i==0)12 else 24),px(10),px(12),px(10))
+                    }
+                    if(i==0 && group.alternatives.isNotEmpty()){
+                        val count=group.alternatives.size
+                        val caption=if(entries.size>1)"Hide alternatives  ▴" else
+                            if(count==1)"Show 1 other label  ▾" else "Show $count other labels  ▾"
+                        results.action(caption){ui.toggle(group);render()}.setTextColor(accent)
                     }
                 }
             }
         }
+        ui.onReady={render()}
+        render()
+        switch(restored?.section?:0)
+        pageDraft={d->
+            d.query=query.text.toString();d.search=ui;d.section=section
+        }
+        query.addTextChangedListener(object:android.text.TextWatcher{
+            override fun beforeTextChanged(s:CharSequence?,start:Int,count:Int,after:Int){}
+            override fun onTextChanged(s:CharSequence?,start:Int,before:Int,count:Int){
+                ui.changed(ui.filter);render()
+            }
+            override fun afterTextChanged(s:android.text.Editable?){}
+        })
+        provider.onItemSelectedListener=object:AdapterView.OnItemSelectedListener{
+            override fun onItemSelected(p:AdapterView<*>?,v:View?,i:Int,id:Long){
+                if(i!=ui.filter){ui.changed(i);render()}
+            }
+            override fun onNothingSelected(p:AdapterView<*>?){}
+        }
+        query.finishTyping{if(button.isEnabled)button.performClick()}
+        button.setOnClickListener{
+            hideKeyboard(query)
+            val q=query.str()
+            if(q.length<2){toast("Type at least two characters");return@setOnClickListener}
+            val filter=provider.selectedItemPosition
+            val key=apiKey
+            val diary=db.foods(null) // Active diary, newest IDs first; never sent to providers.
+            if(filter!=ui.filter)ui.changed(filter)
+            val request=ui.start()
+            render()
+            thread {
+                val (groups,warnings)=try{
+                    val batch=searchFoods(q,filter,key)
+                    rankFoods(q,batch.items,diary) to batch.warnings
+                }catch(_:Exception){
+                    emptyList<FoodGroup>() to listOf("Search unavailable. Check your connection and try again.")
+                }
+                runOnUiThread{ui.finish(request,groups,warnings)}
+            }
+        }
         search.put(results)
-        search.label("Open Food Facts (ODbL) or USDA FoodData Central. Check portions against the label.",12,dim)
+        search.label("Open Food Facts (ODbL) and USDA FoodData Central. Check portions against the label.",12,dim)
     }
     fun weightTrend(history: List<Pair<LocalDate, Double>>) {
         val today = LocalDate.now()
