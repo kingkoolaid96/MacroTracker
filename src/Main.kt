@@ -1105,7 +1105,7 @@ class Main:Activity(){
             }
             return
         }
-        task("Verifying update and saving a recovery copy…","Update or backup failed. Nothing was installed.",{prepareInstaller(item)}){intent->
+        task("Preparing update…","Could not prepare the update. Nothing was installed.",{prepareInstaller(item)}){intent->
             runCatching{startActivity(intent)}.onFailure{toast("Could not open the Android installer. Retry from Settings.")}
         }
     }
