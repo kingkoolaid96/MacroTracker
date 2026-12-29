@@ -54,8 +54,7 @@ class Main:Activity(){
     private class Draft {
         var editor:Editor?=null
         var goals:List<String?>?=null
-        var sequence:List<Int>?=null
-        var fiber:Boolean?=null
+        var layout:MacroLayout?=null
         var weight:String?=null
         var query=""
         var search:SearchUi?=null
@@ -73,6 +72,7 @@ class Main:Activity(){
     private var barcodeDraft:(()->String)?=null
     override fun onRetainNonConfigurationInstance()=Draft().also{
         pageDraft?.invoke(it)
+        macroDraft?.invoke(it)
         it.editor=editorDraft?.invoke()
         it.barcode=barcodeDraft?.invoke()
         it.session=account
@@ -201,6 +201,7 @@ class Main:Activity(){
             scroll.post{scroll.scrollTo(0,draft.scroll)}
             draft.editor?.let{edit(it.food,it.quick,it.photo,it.scan,it.source)}
             if(draft.barcode!=null)barcodeMenu()
+            if(draft.layout!=null)manageMacros()
         }
         restored=null
         checkUpdates(false)
@@ -212,10 +213,8 @@ class Main:Activity(){
         super.onSaveInstanceState(out)
     }
     override fun onDestroy(){activeSearch?.onReady=null;db.close();super.onDestroy()}
-    private var savePendingGoals:(()->Boolean)?=null
+    private var macroDraft:((Draft)->Unit)?=null
     fun show(index:Int=tab){
-        if(savePendingGoals?.invoke()==false)return
-        savePendingGoals=null
         currentFocus?.let{hideKeyboard(it)}
         if(index!=1 || tab!=1 || sessionDay!=day){loggedCount=0;loggedKcal=0.0;sessionDay=day}
         updateView=null
@@ -325,7 +324,88 @@ class Main:Activity(){
     }
     fun quick(){edit(Food("Quick calories",meal,1.0,1.0,2),true)}
     fun goal(i:Int)=db.get(names[i],defaults[i]).toDouble()
-    fun order()=db.get("order","1234").map{it.digitToInt()}
+    private fun layoutPrefs()=macroLayout(db.get("order","1234"),db.get("fiber","true")=="true",
+        db.get("visibleMacros","legacy").takeUnless{it=="legacy"})
+    private fun manageMacros(){
+        var layout=restored?.layout?:layoutPrefs()
+        val untargeted=db.get("noTargets","")
+        val form=stack().apply{setPadding(px(16),px(4),px(16),px(12))}
+        val energy=form.numberRow("Calories (kcal)","Required",goal(0))
+        val inputs=mutableMapOf(0 to energy)
+        form.label("Check to show on the diary. Leave grams blank to track without a goal.",14,dim)
+        val list=stack()
+        form.put(list,6)
+        val rows=mutableMapOf<Int,LinearLayout>()
+        fun move(id:Int,to:Int){
+            if(layout.order.indexOf(id)==to)return
+            layout=layout.moved(id,to)
+            val row=rows.getValue(id)
+            list.removeView(row);list.addView(row,to)
+        }
+        for(i in layout.order){
+            val line=list.row()
+            rows[i]=line
+            line.background=shape(bg,12)
+            val check=CheckBox(this).apply{
+                text=names[i];textSize=15f;setTextColor(ink);minHeight=px(48)
+                isChecked=i in layout.enabled
+                setOnCheckedChangeListener{_,on->layout=layout.copy(enabled=if(on)layout.enabled+i else layout.enabled-i)}
+            }
+            line.put(check)
+            val amount=line.field("None",number=false).bindNumber(if(i.toString() in untargeted)null else goal(i))
+            amount.contentDescription="${names[i]} goal in grams"
+            amount.gravity=Gravity.END or Gravity.CENTER_VERTICAL
+            amount.layoutParams=LinearLayout.LayoutParams(px(70),-2)
+            inputs[i]=amount
+            line.label("g",14,dim).layoutParams=LinearLayout.LayoutParams(px(16),-2)
+            val handle=line.action("☰"){move(i,(layout.order.indexOf(i)+3)%4)}
+            handle.layoutParams=LinearLayout.LayoutParams(px(48),px(48))
+            handle.contentDescription="Move ${names[i]} up"
+            handle.setOnLongClickListener{v->
+                v.startDragAndDrop(ClipData.newPlainText("Reorder",""),View.DragShadowBuilder(v),i,0)
+            }
+            line.setOnDragListener{_,event->
+                val id=event.localState as? Int ?: return@setOnDragListener false
+                when(event.action){
+                    DragEvent.ACTION_DRAG_ENTERED->line.background=shape(palette.selected,12)
+                    DragEvent.ACTION_DRAG_ENDED,DragEvent.ACTION_DRAG_EXITED->line.background=shape(bg,12)
+                    DragEvent.ACTION_DROP->move(id,layout.order.indexOf(i))
+                }
+                true
+            }
+        }
+        form.label("Drag ☰ to reorder or tap it to move up. Hiding a counter keeps its goal and history.",13,dim)
+        restored?.goals?.forEachIndexed{i,v->if(v!=null)inputs.getValue(i).setText(v)}
+        val dialog=AlertDialog.Builder(this).setTitle("Macros & goals")
+            .setView(ScrollView(this).apply{addView(form)}).setNegativeButton("Cancel",null)
+            .setPositiveButton("Save",null).show()
+        dialog.window?.setBackgroundDrawable(android.graphics.drawable.InsetDrawable(shape(card,22),px(8)))
+        macroDraft={draft->draft.layout=layout;draft.goals=names.indices.map{inputs.getValue(it).draftText()}}
+        dialog.setOnDismissListener{macroDraft=null}
+        dialog.getButton(-2).setTextColor(dim)
+        dialog.getButton(-1).setTextColor(accent)
+        dialog.getButton(-1).setOnClickListener{
+            val missing=mutableListOf<Int>()
+            val goals=mutableMapOf<String,String>()
+            for((id,input) in inputs){
+                if(id!=0 && input.str().isEmpty()){missing.add(id);continue}
+                val value=input.num()
+                if(value==null || value<=0){
+                    input.requestFocus();input.error="Enter a positive whole number";return@setOnClickListener
+                }
+                goals[names[id]]=value.toString().removeSuffix(".0")
+            }
+            db.transaction{
+                goals.forEach{(name,value)->db.set(name,value)}
+                db.set("noTargets",missing.joinToString(""))
+                db.set("visibleMacros",layout.visible.joinToString(""))
+                db.set("order",layout.order.joinToString(""))
+                db.set("fiber",(4 in layout.enabled).toString())
+            }
+            dialog.dismiss()
+            if(tab==0)show(0) else toast("Macros saved")
+        }
+    }
     fun LinearLayout.meter(consumed:Double,g:Double,c:Int){
         val track=object:View(this@Main){
             val paint=Paint(Paint.ANTI_ALIAS_FLAG)
@@ -393,18 +473,26 @@ class Main:Activity(){
                     canvas.drawText(if(left<0)"Over" else "${(100*pct).toInt()}%",d/2,d/2-(brush.ascent()+brush.descent())/2,brush)
                 }
             },px(88),px(88))
-            order().filter{it!=4 || db.get("fiber","true")=="true"}.chunked(2).forEach{pair->
+            val noTargets=db.get("noTargets","")
+            layoutPrefs().visible.chunked(2).forEach{pair->
                 val line=row()
                 pair.forEach{i->
                     val b=stack();line.put(b,14)
                     b.isFocusable=true
                     b.setOnClickListener{showContributors(entries,i)}
                     b.label(names[i]+"  ›",14,palette.labels[i],true)
-                    b.label("${total(entries,i).displayNumber()} / ${goal(i).displayNumber()} g",14)
-                    b.meter(total(entries,i),goal(i),palette.fills[i])
+                    val amount=total(entries,i)
+                    val grams=if(i.toString() in noTargets)null else goal(i)
+                    b.label(macroText(amount,grams),14)
+                    if(grams!=null)b.meter(amount,grams,palette.fills[i])
                 }
             }
-            label("Tap a total to see foods. Only known values count.",12,dim)
+            row().apply{
+                label("Tap totals for foods. Only known values count.",12,dim)
+                action("Macros & goals  ›"){manageMacros()}.apply{
+                    layoutParams=LinearLayout.LayoutParams(-2,px(48));setTextColor(accent)
+                }
+            }
         }
         page.row().apply{action("+ Add food",true){show(1)};action("Quick calories"){quick()}}
         page.label("Meals",20,ink,true)
@@ -1010,7 +1098,6 @@ class Main:Activity(){
         return intent
     }
     private fun installUpdate(item:Update){
-        if(savePendingGoals?.invoke()==false)return
         if(!packageManager.canRequestPackageInstalls()){
             confirm("Allow MacroTracker II to install updates, then return and tap Download again.","Open settings"){
                 runCatching{startActivity(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,android.net.Uri.parse("package:$packageName")))}
@@ -1064,36 +1151,7 @@ class Main:Activity(){
                 action("Sign out on this device"){account=null;show()}
             }
         }
-        val form=page.panel()
-        form.label("Daily goals",19,accent,true)
-        val inputs=names.mapIndexed{i,s->
-            form.numberRow(nutrientCaption(i), "Goal", db.get(s,defaults[i]).toDouble()).also{input->
-                restored?.goals?.get(i)?.let{input.setText(it)}
-            }
-        }
-        val fiber=CheckBox(this).apply{text="Show fiber";isChecked=restored?.fiber?:(db.get("fiber","true")=="true")}
-        form.put(fiber)
-        val sequence=(restored?.sequence?:order()).toMutableList()
-        val buttons=stack();form.put(buttons)
-        fun refresh(){
-            buttons.removeAllViews()
-            sequence.forEachIndexed{i,n->buttons.action(names[n]+"    ↑"){
-                sequence.removeAt(i);sequence.add(if(i==0)3 else i-1,n);refresh()
-            }}
-        }
-        form.label("Tap a nutrient to move it up",14,dim);refresh()
-        savePendingGoals={
-            if(inputs.any{(it.num()?:0.0)<=0}){
-                toast("Enter positive whole numbers to save your goals")
-                false
-            }else{
-                val goals=inputs.mapIndexed{i,v-> names[i] to v.num().toString().removeSuffix(".0") } +
-                    listOf("fiber" to fiber.isChecked.toString(),"order" to sequence.joinToString(""))
-                if(goals.any{(k,v)->db.get(k,"")!=v})db.transaction{goals.forEach{(k,v)->db.set(k,v)}}
-                true
-            }
-        }
-        form.action("Save goals",true){show(0)}
+        page.action("Macros & goals  ›"){manageMacros()}
         page.panel().apply{
             label("USDA FoodData Central",17,ink,true)
             fun status()=when{
@@ -1103,8 +1161,7 @@ class Main:Activity(){
             val notice=label(status(),14,dim)
             val key=field("Enter or replace key",restored?.pendingKey.orEmpty(),false)
             pageDraft={d->
-                d.goals=inputs.map{it.draftText()};d.sequence=sequence.toList()
-                d.fiber=fiber.isChecked;d.pendingKey=key.text.toString()
+                d.pendingKey=key.text.toString()
             }
             key.inputType=InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             key.isSaveEnabled=false
@@ -1124,7 +1181,7 @@ class Main:Activity(){
         page.panel().apply{
             label("Local data",18,ink,true)
             label("Backups include your diary, recent foods, My foods, icons, weights and goals. Save privately. Uninstalling removes local copies.",14,dim)
-            action("Export backup"){if(savePendingGoals?.invoke()!=false)document(true)}
+            action("Export backup"){document(true)}
             if(checkpoint().baseFile.exists())action("Export pre-update backup"){document(true,true)}
             action("Restore Mark II backup"){document(false)}
         }
@@ -1152,7 +1209,7 @@ class Main:Activity(){
                 .onSuccess{toast("Backup saved")}.onFailure{toast("Could not write backup")}
         } else if(code==11)confirm("Replace diary, weights, goals and any saved foods included in this backup? Export a backup first.","Restore"){
             runCatching{db.restore(requireNotNull(contentResolver.openInputStream(uri)).bufferedReader().use{it.readText()})}
-                .onSuccess{savePendingGoals=null;toast("Restored");show(0)}.onFailure{toast("Restore failed. Diary unchanged.")}
+                .onSuccess{toast("Restored");show(0)}.onFailure{toast("Restore failed. Diary unchanged.")}
         }
     }
 }

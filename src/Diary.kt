@@ -106,6 +106,7 @@ class Diary(ctx:Context):SQLiteOpenHelper(ctx,"diary.db",null,3) {
             val key=r.getString(0);val v=r.getString(1)
             when(key){
                 "order"->require(v.toSet()==setOf('1','2','3','4') && v.length==4)
+                "visibleMacros","noTargets"->require(validMacros(v))
                 "fiber"->require(v in listOf("true","false"))
                 else->if(key.startsWith("icon:") && key.length>5) require(FoodIcon.values().any { it.name==v })
                       else require(key in names && v.toDouble()>0 && v.toDouble().isFinite())

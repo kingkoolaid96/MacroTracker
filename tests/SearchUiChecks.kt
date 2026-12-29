@@ -127,5 +127,17 @@ fun main() {
     check(contributors(day,0).first().first=="Oil")
     check(contributors(day,1).single()==("Test" to 6.0))
     check(contributors(emptyList(),4).isEmpty())
+    val legacy = macroLayout("3142",false,null)
+    check(legacy.visible == listOf(3,1,2))
+    check(macroLayout("1234",true,null).visible == listOf(1,2,3,4))
+    for(mask in 0..15){
+        val chosen=(1..4).filter{ mask and (1 shl (it-1)) != 0 }
+        val layout=macroLayout("4213",false,chosen.joinToString(""))
+        check(layout.visible==listOf(4,2,1,3).filter{it in chosen})
+        check(layout.moved(3,0).visible==listOf(3,4,2,1).filter{it in chosen})
+        check(layout.moved(4,3).visible==listOf(2,1,3,4).filter{it in chosen})
+    }
+    check(!validMacros("22") && !validMacros("0") && !validMacros("15") && validMacros(""))
+    check(macroText(1.5,null)=="1 g" && macroText(1.5,30.0)=="1 / 30 g")
     println("Search UI checks passed")
 }

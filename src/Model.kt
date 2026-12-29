@@ -90,3 +90,23 @@ fun contributors(entries: List<Food>, nutrient: Int): List<Pair<String,Double>> 
         .groupBy { it.title.trim().lowercase() }.values
         .map { it.first().title to total(it,nutrient) }
         .sortedByDescending { it.second }
+
+// IDs follow the existing diary columns. Visibility never changes the underlying data.
+fun validMacros(ids:String) = ids.all { it in '1'..'4' } && ids.toSet().size == ids.length
+
+data class MacroLayout(val order:List<Int>, val enabled:Set<Int>) {
+    val visible get() = order.filter { it in enabled }
+    fun moved(id:Int, to:Int):MacroLayout {
+        val next=order.toMutableList()
+        require(next.remove(id))
+        next.add(to,id)
+        return copy(order=next)
+    }
+}
+fun macroLayout(order:String, fiber:Boolean, enabled:String?):MacroLayout {
+    val ids=enabled ?: if(fiber) "1234" else "123"
+    require(validMacros(order) && order.length==4 && validMacros(ids))
+    return MacroLayout(order.map{it.digitToInt()},ids.map{it.digitToInt()}.toSet())
+}
+fun macroText(amount:Double,target:Double?) = amount.displayNumber() +
+    (target?.let { " / ${it.displayNumber()}" } ?: "") + " g"
