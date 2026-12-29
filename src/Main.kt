@@ -716,6 +716,12 @@ class Main:Activity(){
         if(quick){
             fields[0]?.requestFocus()
             dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE)
+        }else if(f.id!=0L && restored?.editor==null){
+            // Only a freshly opened diary edit, never a restored draft or new food.
+            qty.requestFocus()
+            qty.selectAll()
+            dialog.window?.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE or
+                WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
         }
         dialog.getButton(-1).setOnClickListener{
             hideKeyboard(form)
