@@ -114,5 +114,27 @@ fun main() {
     check(related.size == 2 && related.first().alternatives.size == variants.size - 1)
     check(related.first().primary.forDiary("Breakfast") == null)
     check(related.last().primary === outlier)
+    val potato = row("Potatoes, raw")
+    val processed = (1..11).map { row("Raw potato chips", "Brand $it") }
+    val potatoResults = rankFoods("raw potato", processed + potato, processed.map { it.food })
+    check(potatoResults.first().primary === potato) { "Potatoes, raw ranked #${potatoResults.indexOfFirst { it.primary === potato } + 1}" }
+    for ((q, name) in listOf("raw potatoes" to "Potato, raw", "raw tomato" to "Tomatoes, raw",
+        "raw carrot" to "Carrots, raw", "fresh strawberry" to "Strawberries, fresh",
+        "raw peach" to "Peaches, raw", "raw radish" to "Radishes, raw",
+        "raw asparagus" to "Asparagus, raw", "raw potato" to "Potatoes, flesh and skin, raw")) {
+        val target = row(name)
+        val otherFood = row("$q soup", "Brand")
+        check(rankFoods(q, listOf(otherFood, target), listOf(otherFood.food)).first().primary === target) { q }
+    }
+    val lessSpecific = listOf(row("Potatoes, flesh and skin, raw"), row("Potatoes, sweet, raw"),
+        row("Potato", "Raw"), row("Potatoes, cooked"), row("Potatoes, fried"))
+    check(rankFoods("raw potato", lessSpecific + potato, lessSpecific.map { it.food }).first().primary === potato)
+    check(rankFoods("potato chips", processed + potato, listOf(potato.food)).first().primary in processed)
+    val survey = potato.copy(generic = false)
+    val rawBrand = row("Raw Potato", "Grocer")
+    val crowded = lessSpecific + rawBrand + survey
+    check(rankFoods("raw potato", crowded, listOf(rawBrand.food)).first().primary === survey) { "Unbranded survey result lost to a partial or branded match" }
+    val unprocessed = row("Raw White Potato", "Farm")
+    check(rankFoods("raw potato", processed + unprocessed, processed.map { it.food }).first().primary === unprocessed)
     println("Ranking checks passed")
 }

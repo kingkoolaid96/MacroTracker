@@ -65,5 +65,10 @@ fun main() {
     check(view.size == 2 && view.first().primary === named && view.first().alternatives == listOf(different))
     check(view.first().title == "Pink Lady Apples" && view.last().primary === juice)
     check(view.first().alternatives.first().forDiary("Lunch") == null)
+    val obsolete = state.start()
+    val current = state.start()
+    state.finish(current, emptyList(), emptyList(), UsdaStatus.CONNECTED)
+    state.finish(obsolete, emptyList(), emptyList(), UsdaStatus.DENIED)
+    check(state.lastUsda == UsdaStatus.CONNECTED)
     println("Search UI checks passed")
 }

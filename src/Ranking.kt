@@ -36,21 +36,47 @@ private fun compatible(a: Candidate, b: Candidate): Boolean {
 
 private val descriptors = setOf("raw", "fresh", "whole", "with", "skin", "without", "boneless", "skinless",
     "meat", "only", "broilers", "or", "fryers", "lean", "fat", "grass", "fed", "long", "medium", "short",
-    "grain", "regular", "enriched", "unenriched", "cooked", "uncooked", "grilled", "roasted", "fried")
+    "flesh", "and", "grain", "regular", "enriched", "unenriched", "cooked", "uncooked", "grilled", "roasted", "fried")
 
 private val produceTerms = setOf("organic", "fresh", "raw", "whole", "michigan", "pink", "lady", "gala",
     "fuji", "honeycrisp", "granny", "smith", "red", "golden", "delicious", "cavendish")
 
+// Compare inflections only for relevance. Do not rewrite supplier names, IDs or labels.
+private fun plural(word: String): String = when {
+    word.endsWith("y") && word.length > 1 && word[word.lastIndex - 1] !in "aeiou" -> word.dropLast(1) + "ies"
+    word.endsWith("f") -> word.dropLast(1) + "ves"
+    word.endsWith("fe") -> word.dropLast(2) + "ves"
+    else -> word + "es"
+}
+private fun forms(a: String, b: String): Boolean {
+    if (a == b) return true
+    val (short, long) = if (a.length < b.length) a to b else b to a
+    if (short.length < 3 || short.first() != long.first()) return false
+    if (long == short + "s" && !short.endsWith("s")) return true
+    return (short.last() in "yosxzf" || short.endsWith("ch") || short.endsWith("sh") ||
+        short.endsWith("fe")) && long == plural(short)
+}
+private val preparations = setOf("raw", "fresh", "cooked", "uncooked", "boiled", "grilled", "roasted", "baked", "fried", "steamed", "dried", "frozen")
+
+private val products = setOf("chips", "crisps", "fries", "soup", "juice", "powder", "mix", "breaded",
+    "nuggets", "sauce", "salad", "sandwich", "candy", "pudding", "snack", "crackers", "flour")
+
 private class Match(val item: Candidate, wanted: Set<String>) {
     val brand = words(item.brand)
     val key = identity(item.name, brand, wanted)
-    val hits = wanted.count { it in key || it in brand }
-    val explicitBrand = wanted.any { it in brand && it !in key }
+    private val missing = wanted.filterNot { word -> key.any { forms(word, it) } }
+    private val brandHits = missing.count { it !in preparations && it in brand }
+    val hits = wanted.size - missing.size + brandHits
+    val explicitBrand = brandHits > 0
     // Suppliers are interchangeable for plain produce, not prepared products.
     val produce = key.lastOrNull() in setOf("apples", "bananas", "eggs") &&
         key.dropLast(1).all { it in produceTerms }
     val supplier = if (produce) emptyList() else brand
-    val extra = key.filterNot { it in wanted }
+    val extra = key.filterNot { word -> wanted.any { forms(word, it) } }
+    // FNDDS survey foods may be unbranded without being Foundation or SR Legacy.
+    val exactGeneric = (item.generic || (item.source == "USDA" && item.brand.isBlank())) &&
+        missing.isEmpty() && extra.isEmpty() && item.food.values.first() != null
+    val processed = extra.any { it in products }
     val simple = extra.all { it in descriptors || it.toIntOrNull() != null }
     val namedProduce = produce && "apples" in wanted && wanted.size > 1 && key.containsAll(wanted)
     val nutrients = item.food.values.take(4).count { it != null }
@@ -65,6 +91,8 @@ fun rankFoods(query: String, items: List<Candidate>, history: List<Food>): List<
     val ranked = items.distinct().map { Match(it, wanted) }.sortedWith(compareByDescending<Match> { it.hits }
         .thenByDescending { it.simple }
         .thenByDescending { it.namedProduce }
+        .thenByDescending { it.exactGeneric && it.nutrients >= 3 }
+        .thenBy { it.processed }
         .thenByDescending { it.explicitBrand }
         .thenByDescending { it.nutrients }
         .thenBy { it.item.basis == "?" }

@@ -32,7 +32,10 @@ class SearchUi {
         return Any().also { pending = it }
     }
 
-    fun finish(request: Any, results: List<FoodGroup>, notices: List<String>): Boolean {
+    var lastUsda: UsdaStatus? = null
+        private set
+
+    fun finish(request: Any, results: List<FoodGroup>, notices: List<String>, status: UsdaStatus? = null): Boolean {
         if (pending !== request) return false
         pending = null
         // One heading per plain variety. Different nutrition profiles remain separately
@@ -50,6 +53,7 @@ class SearchUi {
         }
         groups = rows
         warnings = notices
+        if (status != null) lastUsda = status
         onReady?.invoke()
         return true
     }

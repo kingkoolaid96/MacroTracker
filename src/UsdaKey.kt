@@ -29,8 +29,9 @@ class UsdaKey(context:Context){
         }
     }
     private fun decode(name:String)=Base64.decode(requireNotNull(prefs.getString(name,null)),Base64.NO_WRAP)
-    fun read():String=if(!prefs.contains("value")) "" else cipher(Cipher.DECRYPT_MODE).doFinal(decode("value")).decodeToString()
-    fun save(value:String){
+    fun hasSavedKey()=prefs.contains("value") || prefs.contains("iv")
+    @Synchronized fun read():String=if(!hasSavedKey()) "" else cipher(Cipher.DECRYPT_MODE).doFinal(decode("value")).decodeToString()
+    @Synchronized fun save(value:String){
         require(value.isNotBlank())
         val c=cipher(Cipher.ENCRYPT_MODE)
         val encrypted=c.doFinal(value.toByteArray())
@@ -38,5 +39,5 @@ class UsdaKey(context:Context){
             .putString("value",Base64.encodeToString(encrypted,Base64.NO_WRAP)).commit())
         check(read()==value)
     }
-    fun remove(){check(prefs.edit().clear().commit())}
+    @Synchronized fun remove(){check(prefs.edit().clear().commit())}
 }

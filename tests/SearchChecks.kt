@@ -14,7 +14,13 @@ fun main() {
             override fun connect() {}
             override fun disconnect() {}
             override fun usingProxy() = false
-            override fun getResponseCode() = if (failed == "limited" && url.host == "api.nal.usda.gov") 429 else 200
+            override fun getResponseCode() = if (url.host != "api.nal.usda.gov") 200 else when (failed) {
+                "limited" -> 429
+                "invalid", "forbidden" -> 403
+                else -> 200
+            }
+            override fun getErrorStream() = if (failed == "invalid")
+                """{"error":{"code":"API_KEY_INVALID","message":"private-key"}}""".byteInputStream() else null
             override fun getInputStream(): java.io.InputStream {
                 val us = url.host == "api.nal.usda.gov"
                 val generic = url.query.contains("dataType=")
@@ -89,5 +95,32 @@ fun main() {
     val limited = searchFoods("a & b", 0, "private-key")
     check(limited.items == batch.items.filter { it.source == "OFF" })
     check(limited.warnings.size == 2 && limited.warnings.all { it.contains("429") })
+    // An unavailable Android Keystore must not become a missing credential for this session.
+    failed = ""
+    var reads = 0
+    val recovered = searchSaved("rice", 1) {
+        reads++
+        if (reads == 1) error("temporarily locked")
+        "private-key"
+    }
+    check(reads == 2 && recovered.items.any { it.name == "Rice" }) { "A transient key read disabled USDA: ${recovered.warnings}" }
+    calls.clear()
+    val locked = searchSaved("a & b", 0) { error("private-key") }
+    check(locked.items == batch.items.filter { it.source == "OFF" } && calls.toList() == listOf("OFF"))
+    check(locked.warnings.single().contains("unlock") && !locked.toString().contains("private-key"))
+    check(searchSaved("rice", 1) { "" }.warnings.single().contains("Add a key"))
+    check(searchSaved("a & b", 2) { error("OFF must not need the key") }.warnings.isEmpty())
+    failed = "invalid"
+    val bad = searchSaved("rice", 1) { "private-key" }
+    check(bad.warnings.singleOrNull()?.contains("invalid", true) == true && !bad.toString().contains("private-key")) { bad.warnings }
+    failed = "forbidden"
+    val denied = searchSaved("rice", 1) { "private-key" }
+    check(denied.warnings.single().contains("403") && !denied.warnings.single().contains("invalid"))
+    check(recovered.usdaStatus == UsdaStatus.CONNECTED && locked.usdaStatus == UsdaStatus.LOCKED)
+    check(bad.usdaStatus == UsdaStatus.INVALID && denied.usdaStatus == UsdaStatus.DENIED)
+    check(limited.usdaStatus == UsdaStatus.LIMITED && drinks.usdaStatus == UsdaStatus.MISSING)
+    failed = ""
+    check(searchSaved("rice", 1) { "private-key" }.usdaStatus == UsdaStatus.CONNECTED)
+    check(searchSaved("a & b", 2) { "" }.usdaStatus == null)
     println("Search checks passed")
 }

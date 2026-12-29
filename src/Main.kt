@@ -51,6 +51,7 @@ class Main:Activity(){
         var section=0
         var scroll=0
         var pendingKey=""
+        var lastUsda:UsdaStatus?=null
         var session:OffSession?=null
         var barcode:String?=null
     }
@@ -64,6 +65,7 @@ class Main:Activity(){
         it.editor=editorDraft?.invoke()
         it.barcode=barcodeDraft?.invoke()
         it.session=account
+        it.lastUsda=lastUsda
         it.scroll=(page.parent as? ScrollView)?.scrollY?:0
     } as Any
     lateinit var db:Diary
@@ -72,8 +74,7 @@ class Main:Activity(){
     var tab=0
     var meal="Breakfast"
     private val usda by lazy{UsdaKey(this)}
-    private var keyError=false
-    private var apiKey=""
+    private var lastUsda:UsdaStatus?=null
     private var loggedCount=0
     private var loggedKcal=0.0
     private var sessionDay=day
@@ -174,7 +175,7 @@ class Main:Activity(){
     override fun onCreate(state:Bundle?){
         super.onCreate(state)
         restored=lastNonConfigurationInstance as? Draft
-        apiKey=runCatching{usda.read()}.getOrElse{keyError=true;""}
+        lastUsda=restored?.lastUsda
         account=restored?.session
         @Suppress("DEPRECATION")
         window.decorView.systemUiVisibility=if(palette.night)0 else View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
@@ -794,7 +795,7 @@ class Main:Activity(){
                 }
             }
         }
-        ui.onReady={render()}
+        ui.onReady={ui.lastUsda?.let{lastUsda=it};render()}
         render()
         switch(restored?.section?:0)
         pageDraft={d->
@@ -819,19 +820,18 @@ class Main:Activity(){
             val q=query.str()
             if(q.length<2){toast("Type at least two characters");return@setOnClickListener}
             val filter=provider.selectedItemPosition
-            val key=apiKey
             val diary=db.foods(null) // Active diary, newest IDs first; never sent to providers.
             if(filter!=ui.filter)ui.changed(filter)
             val request=ui.start()
             render()
             thread {
-                val (groups,warnings)=try{
-                    val batch=searchFoods(q,filter,key)
-                    rankFoods(q,batch.items,diary) to batch.warnings
+                val (groups,batch)=try{
+                    val found=searchSaved(q,filter){usda.read()}
+                    rankFoods(q,found.items,diary) to found
                 }catch(_:Exception){
-                    emptyList<FoodGroup>() to listOf("Search unavailable. Check your connection and try again.")
+                    emptyList<FoodGroup>() to SearchBatch(emptyList(),listOf("Search unavailable. Check your connection and try again."))
                 }
-                runOnUiThread{ui.finish(request,groups,warnings)}
+                runOnUiThread{ui.finish(request,groups,batch.warnings,batch.usdaStatus)}
             }
         }
         search.put(results)
@@ -990,9 +990,8 @@ class Main:Activity(){
         page.panel().apply{
             label("USDA FoodData Central",17,ink,true)
             fun status()=when{
-                keyError->"Saved key unavailable. Re-enter it or remove it."
-                apiKey.isNotBlank()->"Key saved securely on this device."
-                else->"Optional. Stored encrypted, outside diary backups."
+                !usda.hasSavedKey()->"No USDA key saved. Optional for Open Food Facts."
+                else->lastUsda?.message ?: "Key saved securely on this device. Search to check the connection."
             }
             val notice=label(status(),14,dim)
             val key=field("Enter or replace key",restored?.pendingKey.orEmpty(),false)
@@ -1006,7 +1005,7 @@ class Main:Activity(){
             fun store(value:String){
                 hideKeyboard(key)
                 runCatching{if(value.isEmpty())usda.remove() else usda.save(value)}.onSuccess{
-                    apiKey=value;keyError=false;key.text.clear();notice.text=status()
+                    lastUsda=null;key.text.clear();notice.text=status()
                     toast(if(value.isEmpty())"USDA key removed" else "USDA key saved")
                 }.onFailure{toast("Could not change the saved key. Please retry.")}
             }
