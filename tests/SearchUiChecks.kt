@@ -34,16 +34,19 @@ fun main() {
     val group = FoodGroup("Pink Lady Apples", apple, listOf(unknown))
     val request = state.start()
     check(state.finish(request, listOf(group), listOf("Partial results")))
-    check(state.visible(group) == listOf(apple))
+    check(state.visible(group).isEmpty()) { "Collapsed group exposed a loggable food" }
     state.toggle(group)
     check(state.visible(group) == listOf(apple, unknown))
+    state.toggle(group)
+    check(state.visible(group).isEmpty())
+    check(state.visible(FoodGroup("Single",apple,emptyList()))==listOf(apple))
     val label = apple.resultLabel(group.title)
     listOf("Pink Lady Apples", "Orchard", "USDA", "52 kcal", "100 g", "Protein <1 g",
         "Carbs 13 g", "Fat 0 g", "Fiber —").forEach { check(it in label) { label } }
     check("100 mL" in liquid.resultLabel())
     check("Check basis" in unknown.resultLabel() && "100 g" !in unknown.resultLabel())
     state.changed(0)
-    check(state.visible(group) == listOf(apple))
+    check(state.visible(group).isEmpty()) { "Collapsed group exposed a loggable food" }
 
     val rotating = state.start()
     var oldPage = 0
@@ -65,6 +68,20 @@ fun main() {
     check(view.size == 2 && view.first().primary === named && view.first().alternatives == listOf(different))
     check(view.first().title == "Pink Lady Apples" && view.last().primary === juice)
     check(view.first().alternatives.first().forDiary("Lunch") == null)
+    val merged = view.first()
+    check(state.visible(merged).isEmpty())
+    check(state.heading(merged)=="🍎  Pink Lady Apples\n2 listings  ▾")
+    state.toggle(merged)
+    state.remember(different.food.copy(amount=150.0))
+    check(state.visible(merged)==listOf(different, named))
+    check(state.listing(different).contains("Previously logged"))
+    check(!state.listing(named).contains("Previously logged"))
+    check(state.listing(different).contains("95 kcal") && state.listing(named).contains("52 kcal"))
+    check(state.visible(view.last())==listOf(juice))
+    state.toggle(merged)
+    check(state.visible(merged).isEmpty())
+    state.finish(state.start(),listOf(group),emptyList(),history=listOf(food))
+    check(!state.listing(apple).contains("Previously logged")) // ambiguous source
     val obsolete = state.start()
     val current = state.start()
     state.finish(current, emptyList(), emptyList(), UsdaStatus.CONNECTED)

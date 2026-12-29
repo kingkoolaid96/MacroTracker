@@ -750,6 +750,7 @@ class Main:Activity(){
                 if(saving)toast(if(logNow.isChecked)"Saved and logged" else "Saved to My foods")
                 if(tab==1 && f.id==0L){
                     if(logNow.isChecked){
+                        activeSearch?.apply{remember(item);onReady?.invoke()}
                         loggedCount++
                         loggedKcal+=item.value(0)!!
                         updateSummary()
@@ -863,20 +864,17 @@ class Main:Activity(){
                 if(ui.warnings.isEmpty())results.label("No matches with calories. Try another name.")
                 return
             }
-            results.label("Tap a food to choose your portion.",13,dim)
+            results.label("Expand a group, then choose a label. Nutrition can vary.",13,dim)
             groups.forEach{group->
-                val entries=ui.visible(group)
-                entries.forEachIndexed{i,item->
-                    val title=if(i==0)group.title else item.food.title
-                    results.action(item.resultLabel(title)){choose(item)}.apply{
+                val grouped=group.alternatives.isNotEmpty()
+                if(grouped)results.action(ui.heading(group)){ui.toggle(group);render()}.apply{
+                    setTextColor(accent)
+                    gravity=Gravity.START or Gravity.CENTER_VERTICAL
+                }
+                ui.visible(group).forEach{item->
+                    results.action(ui.listing(item)){choose(item)}.apply{
                         gravity=Gravity.START or Gravity.CENTER_VERTICAL
-                        setPadding(px(if(i==0)12 else 24),px(10),px(12),px(10))
-                    }
-                    if(i==0 && group.alternatives.isNotEmpty()){
-                        val count=group.alternatives.size
-                        val caption=if(entries.size>1)"Hide alternatives  ▴" else
-                            if(count==1)"Show 1 other label  ▾" else "Show $count other labels  ▾"
-                        results.action(caption){ui.toggle(group);render()}.setTextColor(accent)
+                        setPadding(px(if(grouped)24 else 12),px(10),px(12),px(10))
                     }
                 }
             }
@@ -917,7 +915,9 @@ class Main:Activity(){
                 }catch(_:Exception){
                     emptyList<FoodGroup>() to SearchBatch(emptyList(),listOf("Search unavailable. Check your connection and try again."))
                 }
-                runOnUiThread{ui.finish(request,groups,batch.warnings,batch.usdaStatus)}
+                // Match against local history only after providers return. Never send diary data.
+                val matches=runCatching{Diary(applicationContext).use{it.matchingHistory(batch.items)}}.getOrDefault(diary)
+                runOnUiThread{ui.finish(request,groups,batch.warnings,batch.usdaStatus,matches)}
             }
         }
         search.put(results)

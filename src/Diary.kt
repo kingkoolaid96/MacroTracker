@@ -40,6 +40,15 @@ class Diary(ctx:Context):SQLiteOpenHelper(ctx,"diary.db",null,3) {
             buildList { while(r.moveToNext()) add(Food(r.getString(2),r.getString(3),r.getDouble(4),r.getDouble(5),r.getInt(6), List(5){if(r.isNull(7+it))null else r.getDouble(7+it)},r.getLong(0),if(saved)r.getString(12).orEmpty() else "")) }
         }
     }
+    fun matchingHistory(items:List<Candidate>):List<Food>{
+        val titles=items.flatMap{listOf(it.food.title,"${it.food.title} · 100 mL serving")}.distinct()
+        if(titles.isEmpty())return emptyList()
+        val slots=titles.joinToString(","){"?"}
+        return readableDatabase.rawQuery("SELECT DISTINCT title,base,kcal,p,c,f,fiber FROM foods WHERE title IN ($slots)",titles.toTypedArray()).use{r->
+            buildList { while(r.moveToNext()) add(Food(r.getString(0),base=r.getDouble(1),
+                values=List(5){if(r.isNull(2+it)) null else r.getDouble(2+it)})) }
+        }
+    }
     fun save(day:LocalDate,f:Food,saved:Boolean=false){
         val row=ContentValues().apply {
             if(saved && f.code.isNotEmpty()){require(barcode(f.code)==f.code);put("barcode",f.code)}

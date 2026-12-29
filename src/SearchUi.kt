@@ -16,11 +16,33 @@ class SearchUi {
     fun toggle(group: FoodGroup) {
         if (!expanded.add(group)) expanded.remove(group)
     }
-    fun visible(group: FoodGroup) = if (group in expanded) listOf(group.primary) + group.alternatives
-        else listOf(group.primary)
+    private val logged = mutableSetOf<Candidate>()
+    private fun FoodGroup.members() = listOf(primary) + alternatives
+    fun visible(group: FoodGroup): List<Candidate> = when {
+        group.alternatives.isEmpty() -> listOf(group.primary)
+        group !in expanded -> emptyList()
+        else -> group.members().sortedByDescending { it in logged }
+    }
+    fun heading(group: FoodGroup): String {
+        val name = group.produceTitle ?: group.primary.name
+        val arrow = if (group in expanded) "▴" else "▾"
+        return "${foodIcon(name,null).symbol}  $name\n${group.alternatives.size+1} listings  $arrow"
+    }
+    fun listing(item: Candidate) = (if (item in logged) "↺ Previously logged\n" else "") + item.resultLabel()
+
+    // Diary rows predate source IDs. Don't attribute a log to one of several indistinguishable labels.
+    fun remember(food: Food) {
+        val match = groups?.asSequence()?.flatMap { it.members().asSequence() }?.singleOrNull { item ->
+            val mass = item.basis != "mL" && food.base == item.food.base && food.title == item.food.title
+            val liquid = item.basis != "g" && food.title == "${item.food.title} · 100 mL serving"
+            (mass || liquid) && food.values == item.food.values
+        } ?: return
+        logged.add(match)
+    }
 
     fun changed(source: Int) {
         expanded.clear()
+        logged.clear()
         filter = source
         pending = null
         groups = null
@@ -35,7 +57,8 @@ class SearchUi {
     var lastUsda: UsdaStatus? = null
         private set
 
-    fun finish(request: Any, results: List<FoodGroup>, notices: List<String>, status: UsdaStatus? = null): Boolean {
+    fun finish(request: Any, results: List<FoodGroup>, notices: List<String>, status: UsdaStatus? = null,
+               history: List<Food> = emptyList()): Boolean {
         if (pending !== request) return false
         pending = null
         // One heading per plain variety. Different nutrition profiles remain separately
@@ -52,6 +75,7 @@ class SearchUi {
             }
         }
         groups = rows
+        history.forEach(::remember)
         warnings = notices
         if (status != null) lastUsda = status
         onReady?.invoke()
