@@ -501,6 +501,7 @@ class Main:Activity(){
                     b.label(macroText(amount,grams),14)
                     if(grams!=null)b.meter(amount,grams,palette.fills[i])
                 }
+                if(pair.size==1)line.put(Space(this@Main),14,0)
             }
         }
         page.row().apply{action("+ Add food",true){show(1)};action("Quick calories"){quick()}}
