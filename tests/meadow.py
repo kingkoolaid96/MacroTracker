@@ -19,3 +19,10 @@ for folder in ('values','values-night'):
         a,b=sorted(map(luminance,(palette[fg],palette[bg])))
         assert (b+.05)/(a+.05)>=4.5,(folder,fg,bg,(b+.05)/(a+.05))
     print(folder,'contrast passed')
+
+# The shared Diary/Recent row should emphasize only the portion, not the separator or macros.
+row = Path('src/ui/FoodRow.kt').read_text()
+for style in ('ForegroundColorSpan(ink)', 'StyleSpan(Typeface.BOLD)', 'RelativeSizeSpan(15f / 13f)'):
+    assert f'detail.setSpan({style}, 0, portionEnd, flags)' in row, style
+assert 'val portionEnd = food.portionLabel().length' in row
+assert 'description.label(detail, 13, dim)' in row

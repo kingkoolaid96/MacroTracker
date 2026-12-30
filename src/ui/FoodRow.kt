@@ -6,6 +6,8 @@ import android.graphics.*
 import android.text.SpannableString
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
+import android.text.style.RelativeSizeSpan
+import android.text.style.StyleSpan
 import android.view.*
 import android.widget.*
 
@@ -45,12 +47,17 @@ internal fun Main.foodLine(parent: LinearLayout, food: Food, add: Boolean) {
     val ranges = mutableListOf<Triple<Int, Int, Int>>()
     val detail =
         SpannableString(food.entryLabel { i, start, end -> ranges.add(Triple(i, start, end)) })
+    val portionEnd = food.portionLabel().length
+    val flags = Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+    detail.setSpan(ForegroundColorSpan(ink), 0, portionEnd, flags)
+    detail.setSpan(StyleSpan(Typeface.BOLD), 0, portionEnd, flags)
+    detail.setSpan(RelativeSizeSpan(15f / 13f), 0, portionEnd, flags)
     for ((i, start, end) in ranges) {
         detail.setSpan(
             ForegroundColorSpan(palette.labels[i]),
             start,
             end,
-            Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+            flags,
         )
     }
     description.label(detail, 13, dim)
