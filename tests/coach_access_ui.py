@@ -21,10 +21,12 @@ ordered(s, "api.list()", 'action("Refresh")', "reload()")
 for forbidden in ("SharedPreferences", "ClipboardManager", "Log.", "main.db", "printStackTrace"):
     assert forbidden not in s, forbidden
 
-ordered(s, 'action("Invite a coach")', 'action("Enter invitation code")')
+ordered(s, 'action("Invite a coach")', 'action("Enter coach code")')
 ordered(s, "isSaveEnabled = false", "IME_FLAG_NO_PERSONALIZED_LEARNING")
-ordered(s, 'inviteForm()', '"viewer"', '"editor"', 'label(email', 'label(rights(role))',
-        'api.invite(email, role)', '15 minutes', 'label(invite.code')
+ordered(s, 'inviteForm()', 'Coach’s username', '"viewer"', '"editor"',
+        'accountUsername(recipient.text.toString())', 'recipient.error = USERNAME_RULES',
+        'reviewInvitation(username, role)', 'label(username', 'label(rights(role))',
+        'api.invite(username, role)', '15 minutes', 'label(invite.code')
 ordered(s, 'code.text.clear()', 'api.preview(value)', 'label(preview.owner',
         'label(rights(preview.role))', 'action("Accept invitation"', 'api.accept(value)')
 for scope in ('food', 'portions', 'totals', 'weight', 'goals', 'history', 'edit or delete'):
@@ -38,4 +40,7 @@ ordered(row, 'link.side == "owner"', '"invited"', '"accepted"', '"active"',
         'api.leave(link.id)')
 ordered(row, 'label(link.coach', 'label(rights(role))', 'action("Confirm', 'request(')
 assert "Pending" in row and "No access" in row
+profiles = Path("src/ui/CoachProfiles.kt").read_text()
+assert 'page.action(link.owner)' in profiles and 'screen(link.owner, true)' in profiles
+assert '${event.actor}' in Path("src/ui/Changes.kt").read_text()
 print("Coach access dialog source guards passed")

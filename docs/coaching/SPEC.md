@@ -55,7 +55,7 @@ Enable, hide and reorder widgets per coach–client pair. Save reusable layout t
 
 ## Data and trust boundaries
 
-Standalone Kotlin/SQLite logging, goals, weight and history stay offline and account-free. Synchronization is optional and independently useful for a single person's devices. Support custom server addresses, invitation-only accounts, passkeys and email/password linked to one identity, verified recovery and device sign-out. Joining a server must not discard local records. Keep provider credentials and device preferences local.
+Standalone Kotlin/SQLite logging, goals, weight and history stay offline and account-free. Synchronization is optional and independently useful for a single person's devices. Support custom server addresses, invitation-only accounts, passkeys and username/password linked to one identity, verified recovery and device sign-out. Joining a server must not discard local records. Keep provider credentials and device preferences local.
 
 Use HTTPS, encrypted storage and backups, and server-enforced authorization. **Not end-to-end encrypted:** trusted server operators can read records. Disclose this before sync. Never include real diaries, credentials or deployment secrets in public development material. Owner export and recovery must not expose another user's private material.
 

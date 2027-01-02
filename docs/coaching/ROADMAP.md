@@ -6,7 +6,7 @@
 
 | Phase | Deliverable | Exit test |
 | --- | --- | --- |
-| 1. Backend and identity | Self-hosted API, migrations, invitation-only enrollment, passkeys and email/password, device sessions and recovery | Reject reused invites, unauthorized access and revoked sessions. Recover a test account on a new device without duplicating it. |
+| 1. Backend and identity | Self-hosted API, migrations, invitation-only enrollment, passkeys and username/password, device sessions and recovery | Reject reused invites, unauthorized access and revoked sessions. Recover a test account on a new device without duplicating it. |
 | 2. Optional personal sync | SQLite upgrade, initial reconciliation, food, weight and goal history, owner export and restore | Upgrade a populated offline install. Sync two devices, edit both offline, reconnect in different orders and retry requests. Verify totals, units, dates, deletions and conflicts; preserve standalone operation. |
 | 3. Coaching access | Pairing, role grants, revocation, switcher and per-person dashboard shell | Test owner, viewer, editor, second coach and unrelated account. Switch during a slow read, revoke during an edit and reopen a stale notification. No cross-diary data or unauthorized writes. |
 | 4. Collaborative management | Direct logging, weight corrections, effective-dated goals and change history | Changes appear on both devices with correct actor. Owner can override any target. Previous dates retain their original targets. |

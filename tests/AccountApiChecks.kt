@@ -9,6 +9,18 @@ import javax.net.ssl.*
 import org.json.JSONObject
 
 fun main() {
+    check(accountUsername("  9_-  ") == "9_-")
+    check(accountUsername("I".repeat(32)) == "i".repeat(32))
+    for (bad in listOf("", "ab", "a".repeat(33), "-ab", "_ab", "a b", "a@b", "a.b", "ébc",
+        "\u212Aab", "\u00a0abc", "\tabc", "abc\n", "abc\r")) check(accountUsername(bad) == null)
+    for ((form, path, key) in listOf(Triple(AccountForm.LOGIN, "/v1/login", null),
+        Triple(AccountForm.REGISTER, "/v1/register", "invite"), Triple(AccountForm.RECOVER, "/v1/recover", "code"))) {
+        val expected = JSONObject().put("username", "i_am-9").put("password", " spaced password ").put("device", "Android")
+        if (key != null) expected.put(key, "Case-Sensitive")
+        check(form.path == path)
+        check(form.body("  I_Am-9 ", " spaced password ", key?.let { "Case-Sensitive" })!!.similar(expected))
+        check(form.body("abc\t", " spaced password ", "code") == null)
+    }
     check(AccountApi("HTTPS://Coach.Example:443/").server == "https://coach.example")
     check(AccountApi("https://localhost:8443").server == "https://localhost:8443")
     for (bad in listOf("http://host", "https:///host", "https://@host", "https://user:secret@host",

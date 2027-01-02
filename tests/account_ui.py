@@ -30,9 +30,14 @@ for unsafe in ('pageDraft', 'SharedPreferences', 'Clipboard', 'Log.', 'db.', '.m
     assert unsafe not in ui, unsafe
 
 # Only the selected origin is used for a new login; vault mutations require a live dialog.
-needs('signIn(server)', '"Change server"', '"Log in"',
-      '"/v1/login"', '.put("email",', '.put("password", password.text.toString())',
-      '.put("device",',
+forms = Path("src/account/AccountApi.kt").read_text()
+for title in ('"Log in"', '"Create account"', '"Recover account"'):
+    assert title in forms
+needs('signIn(server)', '"Change server"', 'AccountForm.LOGIN',
+      'input("Username", InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)',
+      'form.body(username.text.toString(), password.text.toString(), extra?.str())',
+      'username.error = USERNAME_RULES', 'form.path, body', 'removes all passkeys',
+      'not tied to a username', 'single-use', '24 hours', '15-minute coach code',
       'vault.read()', 'vault.save(session)', 'vault.clear()', '"Log out"',
       '"/v1/logout"', 'discard', 'UnconfirmedPasskeyLogout',
       'Could not confirm server logout', 'Could not remove', 'Could not save',
@@ -45,8 +50,8 @@ assert 'pending.remember' in ui and 'pending.detach()' in ui
 assert '.call(' not in ui.split('private fun chooseServer')[1].split('private fun ')[0]
 
 # Registration and recovery rotate a one-time secret, even if vault.save fails.
-needs('"Create account"', '"/v1/register"', '"invite"', '"Invite code"',
-      '"Recover account"', '"/v1/recover"', '"code"', '"Recovery code"', '"New password"',
+needs('AccountForm.REGISTER -> input("Invite code")',
+      'AccountForm.RECOVER -> input("Recovery code")', '"New password"',
       '"I saved the code"', 'dialog.setCancelable(false)',
       'dialog.setCancelable(true)', 'label(code,', 'codePointCount', '12 characters')
 assert logic.count('"recovery_code"') == 1

@@ -8,7 +8,6 @@ import android.view.inputmethod.EditorInfo
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import kotlin.concurrent.thread
-import org.json.JSONObject
 
 internal fun Main.accountSettings() {
     if (accountDialog == null) resumeAccount(AccountPending { it.live() })
@@ -183,28 +182,26 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
         else -> "Could not confirm the request. Check the server and your connection."
     }
 
-    private enum class Form(val title: String, val path: String) {
-        LOGIN("Log in", "/v1/login"),
-        REGISTER("Create account", "/v1/register"),
-        RECOVER("Recover account", "/v1/recover"),
-    }
-
-    private fun signIn(server: String, form: Form = Form.LOGIN, notice: String = ""): Unit = main.run {
+    private fun signIn(server: String, form: AccountForm = AccountForm.LOGIN, notice: String = ""): Unit = main.run {
         screen(form.title) {
             label(server, 16, ink, true)
             if (notice.isNotEmpty()) label(notice)
-            if (form == Form.RECOVER) label("Resetting your password signs out all devices and replaces your recovery code.")
+            if (form == AccountForm.RECOVER) label("Resetting your password signs out all devices, removes all passkeys and replaces your recovery code.")
             label(PROFILE_NOTICE)
-            val email = input("Email", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
-            val extra = when (form) {
-                Form.REGISTER -> input("Invite code")
-                Form.RECOVER -> input("Recovery code")
-                Form.LOGIN -> null
+            if (form == AccountForm.REGISTER) {
+                label("This single-use invite code is not tied to a username. Anyone with it can register within 24 hours of issue. Keep it private. It’s separate from a 15-minute coach code.")
+                label("$USERNAME_RULES Usernames are stored in lowercase.", 14, dim)
             }
-            val password = input(if (form == Form.RECOVER) "New password" else "Password")
+            val username = input("Username", InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
+            val extra = when (form) {
+                AccountForm.REGISTER -> input("Invite code")
+                AccountForm.RECOVER -> input("Recovery code")
+                AccountForm.LOGIN -> null
+            }
+            val password = input(if (form == AccountForm.RECOVER) "New password" else "Password")
             if (extra != null) label("Use at least 12 characters for your password.", 14, dim)
             action(form.title, true) {
-                if (email.str().isEmpty() || password.text.isEmpty() || extra?.str()?.isEmpty() == true) {
+                if (password.text.isEmpty() || extra?.str()?.isEmpty() == true) {
                     toast("Fill in all fields")
                     return@action
                 }
@@ -212,15 +209,17 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
                     password.error = "Use at least 12 characters"
                     return@action
                 }
-                val body = JSONObject().put("email", email.str())
-                    .put("password", password.text.toString()).put("device", "Android")
-                if (extra != null) body.put(if (form == Form.REGISTER) "invite" else "code", extra.str())
+                val body = form.body(username.text.toString(), password.text.toString(), extra?.str())
+                if (body == null) {
+                    username.error = USERNAME_RULES
+                    return@action
+                }
                 password.text.clear()
                 extra?.text?.clear()
                 val context = main.applicationContext
                 request("Contacting server…", { AccountApi(server).call("POST", form.path, body) },
                     { result -> result.onSuccess { discard(context, server, it.issuedToken()) } }) { result ->
-                    result.mapCatching { it.signInResult(server, form != Form.LOGIN) }.fold(
+                    result.mapCatching { it.signInResult(server, form != AccountForm.LOGIN) }.fold(
                         { (session, code) -> accept(session, code) },
                         { error ->
                             result.onSuccess { discard(context, server, it.issuedToken()) }
@@ -229,7 +228,7 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
                     )
                 }
             }
-            if (form == Form.LOGIN) {
+            if (form == AccountForm.LOGIN) {
                 if (AccountPasskeys.available(main)) action("Log in with passkey") {
                     val ticket = begin("Waiting for passkey…")
                     val context = main.applicationContext
@@ -247,8 +246,8 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
                         }
                     }
                 }
-                action(Form.REGISTER.title) { signIn(server, Form.REGISTER) }
-                action(Form.RECOVER.title) { signIn(server, Form.RECOVER) }
+                action(AccountForm.REGISTER.title) { signIn(server, AccountForm.REGISTER) }
+                action(AccountForm.RECOVER.title) { signIn(server, AccountForm.RECOVER) }
             } else action("Back to login") { signIn(server) }
             action("Change server") { chooseServer() }
         }

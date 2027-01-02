@@ -23,7 +23,7 @@ Policy and required checks, not test results. See [SPEC](SPEC.md) and [CHECKLIST
 
 ## Phase 4 · expanded consent
 
-Phase 3 history means diary records, not superseded values. Change history requires explicit `history:true` for either shared role. Owners see coach identity; peers see relative attribution, not another coach’s email. Android confirmation includes change history for both roles and `collaborative:true` for editors. Only expanded editors may create shared food or weight records or write dated goals. Legacy grants default to neither new permission; role changes rotate the ID and reset omitted rights. Reinvite if needed. Owners can always replace goals. See [evidence](PHASE4.md).
+Phase 3 history means diary records, not superseded values. Change history requires explicit `history:true` for either shared role. Owners see coach identity; peers see relative attribution, not another coach’s username. Android confirmation includes change history for both roles and `collaborative:true` for editors. Only expanded editors may create shared food or weight records or write dated goals. Legacy grants default to neither new permission; role changes rotate the ID and reset omitted rights. Reinvite if needed. Owners can always replace goals. See [evidence](PHASE4.md).
 
 ## Future phases · not Phase 4 grants
 

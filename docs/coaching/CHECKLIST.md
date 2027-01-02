@@ -17,7 +17,7 @@ SPEC: Data and trust boundaries; Relationships and rights.
 - [x] Define versioned self-hosted API and migrations; verify fresh creation and upgrade with synthetic data.
 - [x] Support custom server addresses and HTTPS; verify encrypted storage and backups. Disclose before sync that trusted operators can read records; no end-to-end encryption.
 - [x] Separate registration from sharing; reject missing, invalid and reused enrollment invites. Enrollment alone grants no shared diary.
-- [x] Link passkeys and email/password to one account; verify each returns the same identity.
+- [x] Link passkeys and username/password to one account; verify each returns the same identity.
 - [x] Implement device sessions and sign-out; deny unauthenticated, unrelated and revoked-session requests at the API.
 - [x] **Gate 1:** Recover on another device via verified recovery; compare account IDs and record ownership, confirm no duplicate account and no access via revoked session.
 

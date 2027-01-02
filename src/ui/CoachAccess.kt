@@ -88,7 +88,7 @@ private class CoachAccess(private val main: Main, private val api: CoachApi) : V
         request({ api.list() }) { links ->
             screen("Coaching access") {
                 action("Invite a coach") { inviteForm() }
-                action("Enter invitation code") { enterCode() }
+                action("Enter coach code") { enterCode() }
                 action("Refresh") { reload() }
                 action("Close") { dialog.dismiss() }
                 if (links.isEmpty()) label("No invitations or shared diaries.")
@@ -116,28 +116,28 @@ private class CoachAccess(private val main: Main, private val api: CoachApi) : V
 
     private fun inviteForm(): Unit = main.run {
         screen("Invite a coach") {
-            val recipient = input("Coach’s registered email", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+            val recipient = input("Coach’s username", InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS)
             for (role in listOf("viewer", "editor")) {
                 label(rights(role))
                 action("Review $role invitation") {
-                    val email = recipient.str()
-                    if (email.isBlank()) recipient.error = "Enter an email address"
-                    else reviewInvitation(email, role)
+                    val username = accountUsername(recipient.text.toString())
+                    if (username == null) recipient.error = USERNAME_RULES
+                    else reviewInvitation(username, role)
                 }
             }
             action("Cancel") { reload() }
         }
     }
 
-    private fun reviewInvitation(email: String, role: String): Unit = main.run {
+    private fun reviewInvitation(username: String, role: String): Unit = main.run {
         screen("Check the recipient") {
-            label(email, 17, ink, true)
+            label(username, 17, ink, true)
             label(rights(role))
             label("No access until they accept and you confirm their account.")
             action("Create code", true) {
-                request({ api.invite(email, role) }) { invite ->
+                request({ api.invite(username, role) }) { invite ->
                     screen("Single-use invitation") {
-                        label("Give this code privately to $email. It expires in 15 minutes and won’t be shown again.")
+                        label("Give this code privately to $username. It expires in 15 minutes and won’t be shown again.")
                         label(invite.code, 18, ink, true).apply {
                             typeface = android.graphics.Typeface.MONOSPACE
                             isSaveEnabled = false
@@ -152,8 +152,9 @@ private class CoachAccess(private val main: Main, private val api: CoachApi) : V
     }
 
     private fun enterCode(): Unit = main.run {
-        screen("Enter invitation code") {
-            val code = input("Invitation code", InputType.TYPE_TEXT_VARIATION_PASSWORD)
+        screen("Enter coach code") {
+            label("Use the 15-minute code from the diary owner, not an account invite code.")
+            val code = input("Coach code", InputType.TYPE_TEXT_VARIATION_PASSWORD)
             action("Review invitation", true) {
                 val value = code.str()
                 if (value.isEmpty()) {

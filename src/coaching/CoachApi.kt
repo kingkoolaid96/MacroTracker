@@ -29,8 +29,8 @@ class CoachApi(private val session: AccountSession) {
     private fun JSONObject.text(key: String): String =
         requireNotNull(opt(key) as? String).also { require(it.isNotBlank() && it.none(Char::isISOControl)) }
 
-    private fun JSONObject.email(key: String) = text(key).also {
-        require(it.lastIndexOf('@') in 1 until it.lastIndex && it == it.trim())
+    private fun JSONObject.username(key: String) = text(key).also {
+        require(accountUsername(it) == it)
     }
 
     private fun JSONObject.id() = text("id").also { require(uuid.matches(it)) }
@@ -48,7 +48,7 @@ class CoachApi(private val session: AccountSession) {
         List(links.length()) { i ->
             with(requireNotNull(links.optJSONObject(i))) {
                 require(length() == 6)
-                val link = CoachLink(id(), email("owner"), email("coach"), role(), text("state"), text("side"))
+                val link = CoachLink(id(), username("owner"), username("coach"), role(), text("state"), text("side"))
                 require(ids.add(link.id) && link.owner != link.coach)
                 require(link.state in listOf("invited", "accepted", "active"))
                 require(link.side == "owner" || link.side == "coach")
@@ -57,15 +57,15 @@ class CoachApi(private val session: AccountSession) {
         }
     }
 
-    fun invite(email: String, role: String): CoachInvite =
-        post("invite", JSONObject().put("email", email).put("role", role)) {
+    fun invite(username: String, role: String): CoachInvite =
+        post("invite", JSONObject().put("username", requireNotNull(accountUsername(username))).put("role", role)) {
             require(length() == 2)
             CoachInvite(id(), text("code"))
         }
 
     fun preview(code: String): CoachPreview = post("preview", JSONObject().put("code", code)) {
         require(length() == 2)
-        CoachPreview(email("owner"), role())
+        CoachPreview(username("owner"), role())
     }
 
     fun accept(code: String): String = post("accept", JSONObject().put("code", code)) {
@@ -122,7 +122,7 @@ class CoachApi(private val session: AccountSession) {
         val after = nullableText("after")
         require(kind in listOf("create", "update", "delete"))
         if (own) {
-            if (actor != "Owner") email("actor")
+            if (actor != "Owner") username("actor")
         } else require(actor in listOf("Owner", "You", "Another coach"))
         require(SyncWire.valid(record, before) && SyncWire.valid(record, after))
         if (!record.startsWith("goals:")) require(before == null && after == null)

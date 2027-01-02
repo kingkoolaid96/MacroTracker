@@ -12,7 +12,7 @@ import org.json.JSONArray
 
 fun main() {
     val day = LocalDate.parse("2024-02-29")
-    val link = CoachLink("grant", "a@example.test", "b@example.test", "viewer", "active", "coach")
+    val link = CoachLink("grant", "owner-1", "coach_2", "viewer", "active", "coach")
     val food = CoachRow("food:00000000-1111-2222-3333-444444444444", 4,
         """["2024-02-29","Rice","Lunch","100","50.125","0","200","3.14159",null,"0",null]""")
     val weight = CoachRow("weight:$day", 5, """["160.125"]""")
@@ -73,7 +73,7 @@ with tempfile.TemporaryDirectory() as d:
     jar = Path(d) / "probe.jar"
     api = Path("src/coaching/CoachApi.kt")
     cp = f"build/json.jar:{app}:{android}"
-    subprocess.run(["flock", home / "coach-compile.lock", compiler, source, fixture, api,
+    subprocess.run(["flock", home / "coach-compile.lock", compiler, source, fixture, api, "src/account/AccountApi.kt",
                     f"-Xfriend-paths={app}", "-cp", cp, "-include-runtime", "-d", jar], check=True)
     subprocess.run(["java", "-cp", f"{jar}:{cp}", "dev.koolaid.macrotracker.rewrite.ProbeKt"], check=True)
 

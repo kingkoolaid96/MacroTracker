@@ -53,12 +53,14 @@ fun main() {
         }
         check(runCatching { failure(0) { error("unrelated") } }.isFailure)
         val id = "11223344-aaaa-4444-8181-123456789abc"
-        val link = """{"id":"$id","owner":"o@example.org","coach":"c@example.org","role":"viewer","state":"active","side":"coach"}"""
+        val link = """{"id":"$id","owner":"owner-1","coach":"coach_2","role":"viewer","state":"active","side":"coach"}"""
         reply("""{"links":[$link]}""")
-        check(api.list() == listOf(CoachLink(id, "o@example.org", "c@example.org", "viewer", "active", "coach")))
+        check(api.list() == listOf(CoachLink(id, "owner-1", "coach_2", "viewer", "active", "coach")))
         sent("list")
         for (bad in listOf(link.replace("viewer", "admin"), link.replace("active", "revoked"),
-            link.replace("$id", "invalid"), link.replace("\"o@example.org\"", "1"),
+            link.replace("owner-1", "Owner"), link.replace("owner-1", " owner-1"),
+            link.replace("coach_2", "coach@host"), link.replace("coach_2", "owner-1"),
+            link.replace("$id", "invalid"), link.replace("\"owner-1\"", "1"),
             link.replace("\"coach\"}", "\"both\"}"), link.dropLast(1) + ""","code":"private"}""", "$link,$link")) {
             reply("""{"links":[$bad]}""")
             failure(0) { api.list() }
@@ -69,15 +71,17 @@ fun main() {
             failure(status) { api.list() }
             sent("list")
         }
+        check(runCatching { api.invite("coach_2\t", "viewer") }.exceptionOrNull() is IllegalArgumentException)
+        check(requests.isEmpty())
         val target = """{"id":"$id"}"""
         val permission = """{"id":"$id","role":"editor","collaborative":true,"history":true}"""
         val code = """{"code":"synthetic-code"}"""
         val ok = """{"ok":true}"""
         reply("""{"id":"$id","code":"synthetic-code"}""")
-        check(api.invite("c@example.org", "editor") == CoachInvite(id, "synthetic-code"))
-        sent("invite", """{"email":"c@example.org","role":"editor"}""")
-        reply("""{"owner":"o@example.org","role":"editor"}""")
-        check(api.preview("synthetic-code") == CoachPreview("o@example.org", "editor"))
+        check(api.invite(" CoAch_2  ", "editor") == CoachInvite(id, "synthetic-code"))
+        sent("invite", """{"username":"coach_2","role":"editor"}""")
+        reply("""{"owner":"owner-1","role":"editor"}""")
+        check(api.preview("synthetic-code") == CoachPreview("owner-1", "editor"))
         sent("preview", code)
         reply(target)
         check(api.accept("synthetic-code") == id)
@@ -95,9 +99,9 @@ fun main() {
             sent("confirm", permission)
         }
         reply("""{"id":"$id","code":null}""")
-        failure(0) { api.invite("c@example.org", "editor") }
-        sent("invite", """{"email":"c@example.org","role":"editor"}""")
-        reply("""{"owner":"o@example.org","role":"owner"}""")
+        failure(0) { api.invite(" CoAch_2  ", "editor") }
+        sent("invite", """{"username":"coach_2","role":"editor"}""")
+        reply("""{"owner":"owner-1","role":"owner"}""")
         failure(0) { api.preview("synthetic-code") }
         sent("preview", code)
         reply(permission)
@@ -148,7 +152,7 @@ fun main() {
         for (bad in listOf("""{"links":null}""", "not-json", "X".repeat(256 * 1024 + 1))) {
             reply(bad); failure(0) { api.list() }; sent("list")
         }
-        reply("""{"owner":"not an email","role":"viewer"}""")
+        reply("""{"owner":"old@example.org","role":"viewer"}""")
         failure(0) { api.preview("synthetic-code") }; sent("preview", code)
         val goal = "goals:2026-01-01"
         val legacy = """["2100",null,"180",null,null,"02"]"""
@@ -191,8 +195,20 @@ fun main() {
         reply(history(event().put("record", "goals:current").put("day", JSONObject.NULL)
             .put("actor", "Owner").put("after", legacy).toString()))
         check(api.history("").events.single().day == null); historySent("", 0)
-        reply(history(event().put("actor", "c@example.org").toString()))
-        check(api.history("", rev + 1).events.single().actor == "c@example.org"); historySent("", rev + 1)
+        reply(history(event().put("actor", "coach_2").toString()))
+        check(api.history("", rev + 1).events.single().actor == "coach_2"); historySent("", rev + 1)
+        for (name in listOf("owner", "you", "Owner")) {
+            reply(history(event().put("actor", name).toString()))
+            check(api.history("").events.single().actor == name); historySent("", 0)
+        }
+        for (bad in listOf("You", "Another coach", "CoAch", "coach ", "c@host")) {
+            reply(history(event().put("actor", bad).toString()))
+            failure(0) { api.history("") }; historySent("", 0)
+        }
+        for (bad in listOf("owner", "you")) {
+            reply(history(event().put("actor", bad).toString()))
+            failure(0) { api.history(id) }; historySent(id, 0)
+        }
         reply(history("")); check(api.history(id, rev) == CoachHistory(emptyList(), false)); historySent(id, rev)
         reply(history(event().toString())); failure(0) { api.history(id, rev) }; historySent(id, rev)
         for (bad in listOf(history("", true), history("${event()},${event()}"), history("$deleted,${event()}"),
@@ -200,7 +216,7 @@ fun main() {
             history(event().toString()).replace("false", "\"false\""), history(deleted.put("before", meal).toString()))) {
             reply(bad); failure(0) { api.history(id) }; historySent(id, 0)
         }
-        for ((key, bad) in listOf("rev" to "1", "rev" to 0, "actor" to "c@example.org", "day" to "2026-02-30",
+        for ((key, bad) in listOf("rev" to "1", "rev" to 0, "actor" to "coach_2", "day" to "2026-02-30",
             "record" to "notes:private", "kind" to "unknown", "before" to 1, "after" to "[]", "extra" to true)) {
             reply(history(event().put(key, bad).toString())); failure(0) { api.history(id) }; historySent(id, 0)
         }
