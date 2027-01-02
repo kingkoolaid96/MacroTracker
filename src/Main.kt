@@ -267,6 +267,7 @@ class Main : Activity() {
         restored = null
         retained?.pending?.let { resumeAccount(it) }
         if (state == null && retained == null) PersonalSync.foreground(this)
+        checkUpdates(false)
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -305,6 +306,7 @@ class Main : Activity() {
     fun show(index: Int = tab) {
         currentFocus?.let { hideKeyboard(it) }
         logging.navigate(day, stayingInAddFood = index == 1 && tab == 1)
+        updates.onChange = null
         activeSearch?.onReady = null
         activeSearch = null
         pageDraft = null
@@ -332,7 +334,7 @@ class Main : Activity() {
         nav.setBackgroundColor(card)
         if (tab != 1)
             tabs.forEachIndexed { i, s ->
-                nav.action(s) { show(i) }
+                nav.action(if (i == 3 && updates.available != null) "Settings •" else s) { show(i) }
                     .apply {
                         background = buttonSkin(active = i == tab)
                         setTextColor(if (i == tab) ink else dim)
@@ -451,6 +453,7 @@ class Main : Activity() {
         }
     }
 
+    internal val updates = UpdateState()
     internal val installed by lazy { packageManager.getPackageInfo(packageName, 0) }
 
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {
@@ -474,15 +477,20 @@ class Main : Activity() {
             recognize(uri)
             return
         }
-        if (code == 10 || code == 12) {
+        if (code == 12) {
+            task(
+                "Saving backup…",
+                "Could not write backup",
+                {
+                    val bytes = readCheckpoint()
+                    requireNotNull(contentResolver.openOutputStream(uri, "wt")).use { it.write(bytes) }
+                },
+            ) { toast("Backup saved") }
+        } else if (code == 10) {
             runCatching {
                     requireNotNull(contentResolver.openOutputStream(uri, "wt"))
                         .bufferedWriter()
-                        .use {
-                            it.write(
-                                if (code == 12) String(checkpoint().readFully()) else db.backup()
-                            )
-                        }
+                        .use { it.write(db.backup()) }
                 }
                 .onSuccess { toast("Backup saved") }
                 .onFailure { toast("Could not write backup") }

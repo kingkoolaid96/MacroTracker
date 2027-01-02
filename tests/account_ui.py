@@ -45,15 +45,22 @@ needs('signIn(server)', '"Change server"', 'AccountForm.LOGIN',
       '!main.isFinishing', 'pending.complete(', 'pending.begin(', 'AccountFailure', '429')
 logout = ui.split('private fun logout(')[1]
 assert 'vault.clear()' in logout and '"Retry cleanup"' in logout and 'connected(' not in logout
-assert 'dialog.setCancelable(false)' in ui.split('private fun waiting(')[1].split('private fun ')[0]
+# Exit stays in the header, not in the scrolling action list.
+needs('root.addView(header)', 'root.addView(scroll)', 'dialog.setContentView(root)',
+      'contentDescription = "Close account"', 'LinearLayout.LayoutParams(px(48), px(48))',
+      'action("×")', 'closeButton.visibility = if (dismissible) View.VISIBLE else View.GONE',
+      'dialog.setCancelable(dismissible)')
+assert ui.index('root.addView(header)') < ui.index('root.addView(scroll)')
+assert 'action("Close")' not in ui
+for name in ('waiting', 'recovery', 'retryCleanup'):
+    assert 'dismissible = false' in ui.split('private fun ' + name + '(')[1].split('private fun ')[0], name
 assert 'pending.remember' in ui and 'pending.detach()' in ui
 assert '.call(' not in ui.split('private fun chooseServer')[1].split('private fun ')[0]
 
 # Registration and recovery rotate a one-time secret, even if vault.save fails.
 needs('AccountForm.REGISTER -> input("Invite code")',
       'AccountForm.RECOVER -> input("Recovery code")', '"New password"',
-      '"I saved the code"', 'dialog.setCancelable(false)',
-      'dialog.setCancelable(true)', 'label(code,', 'codePointCount', '12 characters')
+      '"I saved the code"', 'label(code,', 'codePointCount', '12 characters')
 assert logic.count('"recovery_code"') == 1
 assert 'vault.save(session)' in ui and 'vault.save(' not in ui.replace('vault.save(session)', '')
 

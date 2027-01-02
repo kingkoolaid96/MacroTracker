@@ -7,6 +7,7 @@ import android.text.InputType
 import android.view.*
 import android.widget.*
 import java.time.LocalDate
+import kotlin.concurrent.thread
 
 internal fun Main.settings() {
     page.action("Account") { accountSettings() }
@@ -34,12 +35,19 @@ internal fun Main.settings() {
     }
     page.panel().apply {
         label("Updates  ·  ${installed.versionName}", 17, ink, true)
-        label(
-            "Manual installation only. This coaching alpha does not check for updates. " +
-                "Install a trusted coaching APK over this app without uninstalling it.",
-            14,
-            dim,
-        )
+        val status = label(updates.status, 14, dim)
+        val download =
+            action("Download update", true) { updates.available?.let { installUpdate(it) } }
+        val check = action("Check for updates") { checkUpdates(true) }
+        updates.onChange = {
+            status.text = updates.status + if (updates.available != null)
+                " This is the standard Mark II channel. A newer build may not include coaching or sync."
+            else ""
+            check.isEnabled = !updates.checking
+            download.visibility =
+                if (updates.available != null && !updates.checking) View.VISIBLE else View.GONE
+        }
+        updates.onChange?.invoke()
     }
     page.panel().apply {
         label("Open Food Facts", 18, ink, true)
@@ -101,8 +109,14 @@ internal fun Main.settings() {
             dim,
         )
         action("Export backup") { confirmExport() }
-        if (checkpoint().baseFile.exists())
-            action("Export pre-update backup") { confirmExport(previous = true) }
+        val previousBackup = action("Export pre-update backup") { confirmExport(previous = true) }
+        previousBackup.visibility = View.GONE
+        thread {
+            val available = runCatching { hasCheckpoint() }.getOrDefault(false)
+            runOnUiThread {
+                if (available && !isDestroyed && !isFinishing) previousBackup.visibility = View.VISIBLE
+            }
+        }
         action("Restore Mark II backup") { document(false) }
     }
 }

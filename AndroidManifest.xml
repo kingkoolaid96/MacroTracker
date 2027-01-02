@@ -1,8 +1,14 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.koolaid.macrotracker.rewrite" android:versionCode="29" android:versionName="2.0.0-alpha29">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.koolaid.macrotracker.rewrite" android:versionCode="30" android:versionName="2.0.0-alpha30">
  <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35"/>
  <uses-permission android:name="android.permission.INTERNET"/>
  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
  <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
+ <queries>
+  <intent>
+   <action android:name="android.intent.action.VIEW"/>
+   <data android:scheme="content" android:mimeType="application/vnd.android.package-archive"/>
+  </intent>
+ </queries>
  <application android:extractNativeLibs="true" android:enableOnBackInvokedCallback="false" android:label="MacroTracker II" android:icon="@drawable/sun" android:theme="@style/Meadow" android:allowBackup="false" android:usesCleartextTraffic="false">
   <provider android:name=".CaptureProvider" android:authorities="dev.koolaid.macrotracker.rewrite.capture" android:exported="false" android:grantUriPermissions="true"/>
   <activity android:name=".Main" android:exported="true" android:windowSoftInputMode="adjustResize">

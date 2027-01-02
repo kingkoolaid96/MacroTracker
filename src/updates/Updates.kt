@@ -23,8 +23,18 @@ fun Activity.verifiedInstaller(update:Update):Intent{
     val candidate=requireNotNull(packageManager.getPackageArchiveInfo(apk.path,flags))
     require(candidate.packageName==packageName && candidate.code()==update.code.toLong() && candidate.code()>current.code())
     require(current.signer()==candidate.signer())
-    return Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://$packageName.capture/${apk.name}"),apkMime)
+    val intent = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse("content://$packageName.capture/${apk.name}"),apkMime)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    val handler = packageManager.queryIntentActivities(intent,
+        PackageManager.MATCH_DEFAULT_ONLY or PackageManager.MATCH_SYSTEM_ONLY)
+        .mapNotNull { it.activityInfo }
+        .filter {
+            it.exported && it.enabled && it.applicationInfo.enabled &&
+                (packageManager.checkPermission("android.permission.INSTALL_PACKAGES", it.packageName) == PackageManager.PERMISSION_GRANTED ||
+                    packageManager.checkSignatures("android", it.packageName) == PackageManager.SIGNATURE_MATCH)
+        }
+        .single()
+    return intent.setClassName(handler.packageName, handler.name)
 }
 
 const val apkMime="application/vnd.android.package-archive"

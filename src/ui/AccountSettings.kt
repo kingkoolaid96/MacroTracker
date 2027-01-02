@@ -42,6 +42,16 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
     private val dialog = Dialog(main)
     private val scroll = ScrollView(main)
     private val content = main.stack()
+    private val header = main.stack(true)
+    private val heading = main.run { header.label("", 20, ink, true) }
+    private val closeButton = main.run {
+        header.action("×") { this@AccountDialog.close() }.apply {
+            contentDescription = "Close account"
+            textSize = 22f
+            setPadding(0, 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(px(48), px(48))
+        }
+    }
 
     fun open() {
         dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
@@ -49,7 +59,12 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
         dialog.setCanceledOnTouchOutside(false)
         content.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         scroll.addView(content)
-        dialog.setContentView(scroll)
+        val root = main.stack()
+        header.setBackgroundColor(main.card)
+        header.setPadding(main.px(16), main.px(6), main.px(8), main.px(6))
+        root.addView(header)
+        root.addView(scroll)
+        dialog.setContentView(root)
         dialog.setOnDismissListener { close() }
         dialog.show()
         dialog.window?.setLayout(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -78,15 +93,15 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
         release()
     }
 
-    private fun screen(title: String, build: LinearLayout.() -> Unit): Unit = main.run {
-        dialog.setCancelable(true)
+    private fun screen(title: String, dismissible: Boolean = true,
+                       build: LinearLayout.() -> Unit): Unit = main.run {
+        dialog.setCancelable(dismissible)
+        heading.text = title
+        closeButton.visibility = if (dismissible) View.VISIBLE else View.GONE
         dialog.currentFocus?.let { hideKeyboard(it) }
         content.removeAllViews()
         scroll.scrollTo(0, 0)
-        content.panel().apply {
-            label(title, 20, ink, true)
-            build()
-        }
+        content.panel().apply(build)
     }
 
     private fun LinearLayout.input(name: String, variation: Int = InputType.TYPE_TEXT_VARIATION_PASSWORD) =
@@ -107,7 +122,6 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
                 screen(if (result.isSuccess) "Sync is off on this device" else "Could not confirm pause") {
                     if (result.isSuccess) label("Export your local diary before you restore a backup. Resuming sync can send changes and deletions.")
                     else label("Try again before restoring a backup.")
-                    action("Close") { dialog.dismiss() }
                 }
             }
         }
@@ -124,7 +138,6 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
                 if (server != null) signIn(server) else address.error = "Enter an HTTPS server without a path, query or credentials."
             }
             offlinePause()
-            action("Close") { dialog.dismiss() }
         }
     }
 
@@ -150,15 +163,13 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
                             action("Cancel") { dialog.dismiss() }
                         }
                     }
-                    action("Close") { dialog.dismiss() }
                 }
             },
         )
     }
 
     private fun waiting(title: String) {
-        screen(title) {}
-        dialog.setCancelable(false)
+        screen(title, dismissible = false) {}
     }
 
     private fun begin(title: String): Int {
@@ -265,7 +276,7 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
 
     private fun recovery(session: AccountSession, code: String, notice: String): Unit = main.run {
         pending.remember { recovery(session, code, notice) }
-        screen("Recovery code") {
+        screen("Recovery code", dismissible = false) {
             label("Write this down and store it privately. It is shown only once and can reset your password.")
             label(code, 19, ink, true).apply {
                 typeface = android.graphics.Typeface.MONOSPACE
@@ -273,7 +284,6 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
             }
             action("I saved the code", true) { connected(session, notice) }
         }
-        dialog.setCancelable(false)
     }
 
     private fun connected(session: AccountSession, notice: String = ""): Unit = main.run {
@@ -295,7 +305,6 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
             action("Devices") { devices(session) }
             label(PROFILE_NOTICE)
             action("Log out") { logout(session) }
-            action("Close") { dialog.dismiss() }
         }
     }
 
@@ -405,10 +414,9 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
 
     private fun retryCleanup(session: AccountSession, remote: Boolean): Unit = main.run {
         pending.remember { retryCleanup(session, remote) }
-        screen("Could not remove the saved sign-in.") {
+        screen("Could not remove the saved sign-in.", dismissible = false) {
             if (!remote) label(WARNING)
             action("Retry cleanup", true) { logout(session) }
         }
-        dialog.setCancelable(false)
     }
 }
