@@ -21,17 +21,17 @@ SPEC: Data and trust boundaries; Relationships and rights.
 - [x] Implement device sessions and sign-out; deny unauthenticated, unrelated and revoked-session requests at the API.
 - [x] **Gate 1:** Recover on another device via verified recovery; compare account IDs and record ownership, confirm no duplicate account and no access via revoked session.
 
-## 2. Optional personal sync — requires Gate 1; no coaching dependency
+## 2. Optional personal sync — [isolated engineering gate](PHASE2.md)
 
 SPEC: Data and trust boundaries.
 
-- [ ] Upgrade populated Android SQLite in place. Compare offline food, portions, weight, goals and histories before/after restart; keep provider credentials and device preferences local.
-- [ ] Reconcile existing local and server records on opt-in; test joining with data on both sides without loss or duplication.
-- [ ] Persist stable record/operation IDs, revisions and deletion markers. Retry interrupted transactions and lost acknowledgments; verify one effect per operation.
-- [ ] Show pending, failed and last-synced states; induce failure, restart offline, then retry successfully.
-- [ ] Merge independent edits; exercise same-record edits and delete/edit races through the agreed resolution UI. Verify both replicas converge.
-- [ ] Export and restore the owner's diary; compare contents and exclude others' private material. Repeat after Phase 7.
-- [ ] **Gate 2:** On two Android devices for one owner, edit both offline, restart, reconnect A→B then repeat B→A with retries. Compare totals, precision, units, diary dates across time zones, history, deletions and resolved conflicts. Also verify never-enrolled use.
+- [x] Upgrade populated Android SQLite in place. Compare offline food, portions, weight, goals and histories before/after restart; keep provider credentials and device preferences local.
+- [x] Reconcile existing local and server records on opt-in; test joining with data on both sides without loss or duplication.
+- [x] Persist stable record/operation IDs, revisions and deletion markers. Retry interrupted transactions and lost acknowledgments; verify one effect per operation.
+- [x] Show pending, failed and last-synced states; induce failure, restart offline, then retry successfully.
+- [x] Merge independent edits; exercise same-record edits and delete/edit races through the proposed resolution UI. Verify both replicas converge.
+- [x] Export and restore the owner's diary; compare contents and exclude others' private material. Repeat after Phase 7.
+- [x] **Gate 2:** On two Android devices for one owner, edit both offline, restart, reconnect A→B then repeat B→A with retries. Compare totals, precision, units, diary dates across time zones, history, deletions and resolved conflicts. Also verify never-enrolled use.
 
 ## 3. Coaching access — requires Gate 2 before any shared data
 

@@ -100,7 +100,7 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
     private fun chooseServer(notice: String = ""): Unit = main.run {
         screen("Account") {
             if (notice.isNotEmpty()) label(notice)
-            label("Optional. No diary sync yet. You can keep logging offline.", 15, dim)
+            label("Optional. No diary sync without your permission. You can keep logging offline.", 15, dim)
             label("Only use a server you trust. Its operator can see your credentials and the server can read any data you send.")
             val address = input("https://server.example", InputType.TYPE_TEXT_VARIATION_URI)
             action("Use this server", true) {
@@ -260,7 +260,7 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
         pending.remember { connected(session, notice) }
         screen("Account") {
             label(session.server, 16, ink, true)
-            label("No diary sync yet.", 14, dim)
+            action("Personal sync") { syncSettings(session) }
             if (notice.isNotEmpty()) label(notice)
             if (AccountPasskeys.available(main)) action("Link passkey") {
                 val ticket = begin("Waiting for passkey…")
@@ -273,6 +273,44 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
             action("Devices") { devices(session) }
             action("Log out") { logout(session) }
             action("Close") { dialog.dismiss() }
+        }
+    }
+
+    private fun syncSettings(
+        session: AccountSession,
+        title: String = "Checking sync status…",
+        operation: ((android.content.Context) -> SyncStatus)? = null,
+        notice: String = "",
+    ) {
+        val context = main.applicationContext
+        val work = operation ?: { ctx: android.content.Context -> PersonalSync.status(ctx, session) }
+        request(title, { work(context) }) { result ->
+            val error = result.exceptionOrNull()
+            // A failed exchange can still have committed local changes. Re-read, never replay it.
+            if (error != null && operation != null) syncSettings(session, notice = errorText(error))
+            else showSync(session, result, notice)
+        }
+    }
+
+    private fun showSync(session: AccountSession, result: Result<SyncStatus>, notice: String): Unit = main.run {
+        pending.remember { syncSettings(session, notice = notice) }
+        screen("Personal sync") {
+            label(session.server, 16, ink, true)
+            label("Account: ${session.accountId}", 14, dim)
+            action("Back to account") { connected(session) }
+            result.fold({ status ->
+                if (notice.isNotEmpty()) label(notice)
+                syncPanel(this, session, status) { title, operation ->
+                    if (live() && isAttachedToWindow && pending.busy == null) {
+                        syncSettings(session, title, operation)
+                    }
+                }
+            }, { error ->
+                if (error is IllegalStateException) {
+                    label("This diary may be linked to another account or server. Sign in to the original account on its original server.")
+                } else label(errorText(error))
+                action("Retry status") { syncSettings(session) }
+            })
         }
     }
 

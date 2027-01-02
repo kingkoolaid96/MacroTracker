@@ -1,5 +1,11 @@
 # Mark II follow-up
 
+## Personal sync follow-ups
+
+- Consider earlier cancellation between pages while preserving serialized pause. Refresh after dialog dismissal without replacing editor drafts.
+- Define recovery for a server restored behind the device cursor or returning a missing record for a positive base. Keep rejecting inconsistent acknowledgments until reconciled.
+- Automate the separate pause probe, add direct v1/v2 fixtures and malformed dated-goal restore coverage, and repeat export privacy checks when coach notes exist.
+
 ## Account follow-ups
 
 - Measure slow Android Keystore reads and writes and move remaining blocking work off the UI thread if needed.

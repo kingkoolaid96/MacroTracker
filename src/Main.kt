@@ -266,6 +266,7 @@ class Main : Activity() {
         }
         restored = null
         retained?.pending?.let { resumeAccount(it) }
+        if (state == null && retained == null) PersonalSync.foreground(this)
         checkUpdates(false)
     }
 
@@ -476,7 +477,7 @@ class Main : Activity() {
                 .onFailure { toast("Could not write backup") }
         } else if (code == 11)
             confirm(
-                "Replace diary, weights, goals and any saved foods included in this backup? Export a backup first.",
+                "Replace diary, weights, goals and any saved foods in this backup? Pause sync and export first. Resuming sync will send these changes, including deletions.",
                 "Restore",
             ) {
                 runCatching {
