@@ -99,11 +99,13 @@ SPEC: Feedback and notifications.
 
 ## 9. Release review — requires Gates 1–8
 
+[Limited alpha evidence](PHASE9.md) covers Phases 1–4. Full rollout remains blocked.
+
 SPEC: Data and trust boundaries; Scope limits; ROADMAP decision gates.
 
 - [ ] Review privacy, API authorization and security before public exposure. Check public material contains no real diaries, credentials or deployment secrets.
-- [ ] Restore an encrypted backup in isolation; compare records, rights and private-data separation. Repeat new-device account recovery.
-- [ ] Upgrade a populated install in place on Android; identify tested build and compare retained records, goals and histories after offline restart.
+- [x] Restore an encrypted backup in isolation; compare records, rights and private-data separation. Repeat new-device account recovery.
+- [x] Upgrade a populated install in place on Android; identify tested build and compare retained records, goals and histories after offline restart.
 - [ ] **Two-device acceptance:** Pair owner and coach phones; test view-only denial, promotion, attributed edits, plans, dashboard, feedback and notifications. Revoke during an edit, retry offline work on reconnect and open an old link. Verify owner continuity and no remaining coach access.
 - [ ] **Deployment gate:** Document TLS, storage encryption, secrets, backup rotation/restore, rate limits, updates and incident response. Obtain separate infrastructure approval before deployment.
 - [ ] **Rollout gate:** Review consent, retention, export and deletion obligations. Record user acceptance separately from device evidence; require explicit release approval before publication. Stage personal use → invited friends/family → wider invited clients.

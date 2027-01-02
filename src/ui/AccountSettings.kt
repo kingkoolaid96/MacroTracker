@@ -21,6 +21,8 @@ internal fun Main.resumeAccount(state: AccountPending<AccountDialog>) {
 internal fun Main.retainAccount() = accountDialog?.detach()
 internal fun Main.destroyAccount() { accountDialog?.close() }
 
+private const val PROFILE_NOTICE = "Use a trusted Android profile that only you use. " +
+    "After logout, anyone with access to this profile can still read and export your local diary."
 private const val WARNING = "Could not confirm server logout. Revoke this session from another device."
 
 private fun revokeIssued(server: String, token: String) {
@@ -97,6 +99,21 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
             }
         }
 
+    private fun LinearLayout.offlinePause(): Unit = main.run {
+        label("Before restoring a backup, pause sync on this device. This keeps the account link and pending changes. No sign-in needed.")
+        action("Pause sync offline") {
+            if (!live() || !isAttachedToWindow || pending.busy != null) return@action
+            val context = main.applicationContext
+            request("Pausing…", { PersonalSync.pauseOffline(context) }) { result ->
+                screen(if (result.isSuccess) "Sync is off on this device" else "Could not confirm pause") {
+                    if (result.isSuccess) label("Export your local diary before you restore a backup. Resuming sync can send changes and deletions.")
+                    else label("Try again before restoring a backup.")
+                    action("Close") { dialog.dismiss() }
+                }
+            }
+        }
+    }
+
     private fun chooseServer(notice: String = ""): Unit = main.run {
         screen("Account") {
             if (notice.isNotEmpty()) label(notice)
@@ -107,6 +124,7 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
                 val server = runCatching { AccountApi(address.str()).server }.getOrNull()
                 if (server != null) signIn(server) else address.error = "Enter an HTTPS server without a path, query or credentials."
             }
+            offlinePause()
             action("Close") { dialog.dismiss() }
         }
     }
@@ -119,8 +137,10 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
             {
                 screen("Could not read saved sign-in") {
                     action("Retry") { restore() }
+                    offlinePause()
                     action("Forget saved sign-in") {
                         screen("Forget on this device?") {
+                            label(PROFILE_NOTICE)
                             label("This cannot revoke the session on the server. Revoke it from another device.")
                             action("Forget") {
                                 runCatching { vault.clear() }.fold(
@@ -174,6 +194,7 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
             label(server, 16, ink, true)
             if (notice.isNotEmpty()) label(notice)
             if (form == Form.RECOVER) label("Resetting your password signs out all devices and replaces your recovery code.")
+            label(PROFILE_NOTICE)
             val email = input("Email", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
             val extra = when (form) {
                 Form.REGISTER -> input("Invite code")
@@ -273,6 +294,7 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
                 }
             }
             action("Devices") { devices(session) }
+            label(PROFILE_NOTICE)
             action("Log out") { logout(session) }
             action("Close") { dialog.dismiss() }
         }
@@ -323,6 +345,7 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
                     label("This diary may be linked to another account or server. Sign in to the original account on its original server.")
                 } else label(errorText(error))
                 action("Retry status") { syncSettings(session) }
+                offlinePause()
             })
         }
     }

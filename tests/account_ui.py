@@ -64,4 +64,8 @@ needs('AccountPasskeys.available(main)', '"Log in with passkey"', '"Link passkey
 # A permanently unreadable key must not trap users or implicitly discard the session.
 needs('"Forget saved sign-in"', '"Forget on this device?"', '"Forget"',
       'private val vault by lazy', 'This cannot revoke the session', '"Retry"')
+needs("trusted Android profile", "only you use", "After logout", "read and export your local diary")
+for entry, action in (("signIn", "action(form.title"), ("connected", 'action("Log out")'), ("restore", 'action("Forget")')):
+    body = ui.split(f"private fun {entry}(")[1].split("private fun ")[0]
+    assert 'label(PROFILE_NOTICE)' in body.split(action)[0], entry
 print("Account UI source guards passed")

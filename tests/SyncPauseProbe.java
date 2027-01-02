@@ -18,11 +18,27 @@ public final class SyncPauseProbe extends ContextWrapper {
         if (!dir.mkdir()) throw new AssertionError("fresh directory required");
         PersonalSyncCore core = PersonalSyncCore.INSTANCE;
         AccountSession session = new AccountSession("https://sync.invalid", "local", "");
+        for (boolean offline : new boolean[]{false, true}) {
+            checkPause(dir, core, session, offline);
+        }
+        System.out.println("Signed-in and offline sync pause serialization and restore passed");
+    }
+
+    private static void checkPause(File dir, PersonalSyncCore core, AccountSession session, boolean offline) throws Exception {
         try (Diary db = new Diary(new SyncPauseProbe(dir))) {
             SyncLedger ledger = SyncLedger.Companion.open(null, SyncTypesKt.syncOwner(session));
             ledger.enable();
             db.putSyncState(ledger.encode());
-            FutureTask<Void> pause = new FutureTask<>(() -> { core.pause(db, session); return null; });
+            String backup = db.backup();
+            try {
+                db.restore(backup);
+                throw new AssertionError("enabled restore allowed");
+            } catch (IllegalArgumentException expected) { /* explicit pause required */ }
+            FutureTask<Void> pause = new FutureTask<>(() -> {
+                if (offline) core.pauseOffline(db);
+                else core.pause(db, session);
+                return null;
+            });
             Thread worker = new Thread(pause, "pause");
             // Hold the exchange monitor across the simulated prepare-to-send gap.
             synchronized (core) {
@@ -37,7 +53,10 @@ public final class SyncPauseProbe extends ContextWrapper {
             }
             pause.get(5, TimeUnit.SECONDS);
             if (core.status(db, session).getEnabled()) throw new AssertionError("pause not persisted");
+            String paused = db.syncState();
+            db.restore(backup);
+            if (!paused.equals(db.syncState()) || !core.status(db, session).getBound())
+                throw new AssertionError("restore lost binding");
         }
-        System.out.println("Sync pause serialization passed");
     }
 }

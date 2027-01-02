@@ -267,7 +267,6 @@ class Main : Activity() {
         restored = null
         retained?.pending?.let { resumeAccount(it) }
         if (state == null && retained == null) PersonalSync.foreground(this)
-        checkUpdates(false)
     }
 
     override fun onSaveInstanceState(out: Bundle) {
@@ -306,7 +305,6 @@ class Main : Activity() {
     fun show(index: Int = tab) {
         currentFocus?.let { hideKeyboard(it) }
         logging.navigate(day, stayingInAddFood = index == 1 && tab == 1)
-        updates.onChange = null
         activeSearch?.onReady = null
         activeSearch = null
         pageDraft = null
@@ -334,7 +332,7 @@ class Main : Activity() {
         nav.setBackgroundColor(card)
         if (tab != 1)
             tabs.forEachIndexed { i, s ->
-                nav.action(if (i == 3 && updates.available != null) "Settings •" else s) { show(i) }
+                nav.action(s) { show(i) }
                     .apply {
                         background = buttonSkin(active = i == tab)
                         setTextColor(if (i == tab) ink else dim)
@@ -453,7 +451,6 @@ class Main : Activity() {
         }
     }
 
-    internal val updates = UpdateState()
     internal val installed by lazy { packageManager.getPackageInfo(packageName, 0) }
 
     override fun onActivityResult(code: Int, result: Int, data: Intent?) {

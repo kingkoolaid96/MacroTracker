@@ -32,4 +32,10 @@ assert "PersonalSync.resolve(context, session, conflict, keepLocal)" in panel
 for value in ('"food"', '"weight"', '"goals"', 'Deleted', 'lb', 'kcal', 'units[', 'names[',
               'getString(0)', 'substringAfter', 'No target', 'isNull(', 'getString(5)'):
     assert value in panel, value
+for entry in ("chooseServer", "restore", "showSync"):
+    body = ui.split(f"private fun {entry}(")[1].split("private fun ")[0]
+    assert 'offlinePause()' in body, entry
+pause = ui.split("private fun LinearLayout.offlinePause()")[1].split("private fun ")[0]
+assert 'action("Pause sync offline")' in pause and 'request("Pausing…", { PersonalSync.pauseOffline(context) })' in pause
+assert 'vault' not in pause and 'AccountApi' not in pause and 'restore' in pause
 print("Personal sync UI source checks passed")

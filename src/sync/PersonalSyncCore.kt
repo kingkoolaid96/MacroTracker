@@ -26,6 +26,7 @@ object PersonalSyncCore {
         return api
     }
 
+    @Synchronized
     fun enable(db: Diary, session: AccountSession) {
         verified(session)
         db.transaction {
@@ -40,6 +41,11 @@ object PersonalSyncCore {
         val ledger = state(db, session)
         ledger.pause()
         db.putSyncState(ledger.encode())
+    }
+
+    @Synchronized
+    fun pauseOffline(db: Diary) = db.transaction {
+        SyncLedger.pauseOffline(db.syncState())?.let(db::putSyncState)
     }
 
     private fun update(db: Diary, ledger: SyncLedger, edit: (MutableMap<String, String>) -> Unit): SyncStatus {
@@ -122,6 +128,8 @@ object PersonalSync {
         withDiary(context, session) { PersonalSyncCore.enable(it, session) }
     fun pause(context: Context, session: AccountSession) =
         withDiary(context, session) { PersonalSyncCore.pause(it, session) }
+    fun pauseOffline(context: Context) =
+        Diary(context.applicationContext).use { PersonalSyncCore.pauseOffline(it) }
     fun status(context: Context, session: AccountSession) =
         withDiary(context, session) { PersonalSyncCore.status(it, session) }
     fun resolve(context: Context, session: AccountSession, conflict: SyncConflict, keepLocal: Boolean) =

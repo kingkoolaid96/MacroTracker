@@ -96,6 +96,15 @@ internal class SyncLedger private constructor(private val owner: String) {
     }
 
     companion object {
+        // Local recovery may only turn transfers off. Never infer a session from the stored owner.
+        fun pauseOffline(data: String?): String? {
+            if (data == null) return null
+            val state = JSONObject(data)
+            check(state.getInt("version") == 1 && state.getString("owner").isNotBlank())
+            if (!state.getBoolean("enabled")) return null
+            return state.put("enabled", false).toString()
+        }
+
         fun open(data: String?, owner: String): SyncLedger = SyncLedger(owner).apply {
             if (data == null) return@apply
             val obj = JSONObject(data)

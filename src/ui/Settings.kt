@@ -10,6 +10,7 @@ import java.time.LocalDate
 
 internal fun Main.settings() {
     page.action("Account") { accountSettings() }
+    page.label("Open Account to pause sync, even when offline.", 14, dim)
     page.panel().apply {
         label("Appearance", 18, ink, true)
         label(if (palette.night) "Moonmeadow" else "Sunmeadow", 14, dim)
@@ -33,17 +34,12 @@ internal fun Main.settings() {
     }
     page.panel().apply {
         label("Updates  ·  ${installed.versionName}", 17, ink, true)
-        val status = label(updates.status, 14, dim)
-        val download =
-            action("Download update", true) { updates.available?.let { installUpdate(it) } }
-        val check = action("Check for updates") { checkUpdates(true) }
-        updates.onChange = {
-            status.text = updates.status
-            check.isEnabled = !updates.checking
-            download.visibility =
-                if (updates.available != null && !updates.checking) View.VISIBLE else View.GONE
-        }
-        updates.onChange?.invoke()
+        label(
+            "Manual installation only. This coaching alpha does not check for updates. " +
+                "Install a trusted coaching APK over this app without uninstalling it.",
+            14,
+            dim,
+        )
     }
     page.panel().apply {
         label("Open Food Facts", 18, ink, true)
@@ -104,14 +100,23 @@ internal fun Main.settings() {
             14,
             dim,
         )
-        action("Export backup") { document(true) }
+        action("Export backup") { confirmExport() }
         if (checkpoint().baseFile.exists())
-            action("Export pre-update backup") { document(true, true) }
+            action("Export pre-update backup") { confirmExport(previous = true) }
         action("Restore Mark II backup") { document(false) }
     }
 }
 
-internal fun Main.document(export: Boolean, previous: Boolean = false) {
+private fun Main.confirmExport(previous: Boolean = false) {
+    confirm(
+        "This file contains your health diary, including foods, weights and goals, in plaintext " +
+            "(not encrypted). Anyone with access to the file can read it. Cloud storage may " +
+            "upload it to other devices or share it with others. Choose a private location.",
+        "Export anyway",
+    ) { document(true, previous) }
+}
+
+private fun Main.document(export: Boolean, previous: Boolean = false) {
     val intent = Intent(if (export) Intent.ACTION_CREATE_DOCUMENT else Intent.ACTION_OPEN_DOCUMENT)
     intent.addCategory(Intent.CATEGORY_OPENABLE)
     intent.type = if (export) "application/json" else "*/*"

@@ -40,6 +40,19 @@ fun main(){
     live.remove(key)
     fresh.accept(SyncPage(emptyList(),listOf(SyncRow(key,4,other),SyncRow(food,5,null)),5,false),live)
     check(live.isEmpty() && fresh.status(live).conflicts.single().remote==other)
+    val pending = fresh.prepare(mapOf(food to "new")).single()
+    fresh.failed = true
+    fresh.lastSuccess = 123
+    val before = fresh.encode()
+    val paused = checkNotNull(SyncLedger.pauseOffline(before))
+    check(SyncLedger.pauseOffline(null) == null && SyncLedger.pauseOffline(paused) == null)
+    check(org.json.JSONObject(before).put("enabled", false).similar(org.json.JSONObject(paused)))
+    check(runCatching { SyncLedger.open(paused, "different") }.isFailure)
+    val reopened = SyncLedger.open(paused, "owner")
+    check(!reopened.enabled && reopened.status(live).pending == 1)
+    reopened.enable()
+    check(reopened.prepare(live).single() == pending)
+    println("Offline pause retained binding, conflict, cursor and exact retry after reopen")
     fresh.pause();check(runCatching { fresh.prepare(live) }.isFailure)
     println("Edits during retry, tombstones, conflict decisions, pagination and stale choices passed")
 }

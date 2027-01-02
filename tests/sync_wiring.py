@@ -16,4 +16,8 @@ assert 'SessionVault(' in logic
 assert 'db.backup(' not in logic and 'db.restore(' not in logic
 main = Path('src/Main.kt').read_text()
 assert 'PersonalSync.foreground(' in main
+assert '@Synchronized\n    fun pauseOffline(db: Diary) = db.transaction {' in logic, 'offline pause must wait for exchange'
+assert 'SyncLedger.pauseOffline(db.syncState())?.let(db::putSyncState)' in logic
+assert 'Diary(context.applicationContext).use { PersonalSyncCore.pauseOffline(it) }' in logic
+assert 'require(!JSONObject(it).getBoolean("enabled"))' in Path('src/data/Diary.kt').read_text()
 print('Personal sync wiring guards passed')

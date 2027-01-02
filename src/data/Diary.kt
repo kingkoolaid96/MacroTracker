@@ -400,7 +400,7 @@ class Diary(ctx: Context) : SQLiteOpenHelper(ctx, "diary.db", null, 4) {
         key in listOf("order", "visibleMacros", "fiber", "noTargets")
 
     fun restore(data: String) = transaction {
-        syncState()?.let { require(!JSONObject(it).optBoolean("enabled")) }
+        syncState()?.let { require(!JSONObject(it).getBoolean("enabled")) }
         val root = JSONObject(data)
         require(root.getInt("macroTrackerII") == 1)
         fun rows(table: String, size: Int, insert: (JSONArray) -> Unit) {
