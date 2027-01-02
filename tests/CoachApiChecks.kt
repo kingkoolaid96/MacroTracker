@@ -1,0 +1,157 @@
+package dev.koolaid.macrotracker.rewrite
+
+import com.sun.net.httpserver.HttpsServer
+import com.sun.net.httpserver.HttpsConfigurator
+import java.net.InetSocketAddress
+import java.io.File
+import java.security.KeyStore
+import javax.net.ssl.*
+import org.json.JSONObject
+
+fun main() {
+    val dir = java.nio.file.Files.createTempDirectory("coach-api").toFile()
+    val store = File(dir, "fixture.p12")
+    val server = HttpsServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    val previous = HttpsURLConnection.getDefaultSSLSocketFactory()
+    try {
+        check(ProcessBuilder("${System.getProperty("java.home")}/bin/keytool", "-genkeypair",
+            "-keyalg", "EC", "-dname", "CN=localhost", "-ext", "SAN=ip:127.0.0.1",
+            "-storetype", "PKCS12", "-keystore", store.path, "-storepass", "fixture").start().waitFor() == 0)
+        val keys = KeyStore.getInstance("PKCS12")
+        store.inputStream().use { keys.load(it, "fixture".toCharArray()) }
+        val km = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm())
+        km.init(keys, "fixture".toCharArray())
+        val tm = TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm())
+        tm.init(keys)
+        val tls = SSLContext.getInstance("TLS")
+        tls.init(km.keyManagers, tm.trustManagers, null)
+        server.httpsConfigurator = HttpsConfigurator(tls)
+        HttpsURLConnection.setDefaultSSLSocketFactory(tls.socketFactory)
+        val requests = java.util.concurrent.LinkedBlockingQueue<Pair<String, JSONObject>>()
+        val replies = java.util.concurrent.ConcurrentLinkedQueue<Pair<Int, String>>()
+        server.createContext("/") { e ->
+            e.use {
+                check(e.requestMethod == "POST" && e.requestHeaders.getFirst("Authorization") == "Bearer synthetic")
+                check(e.requestHeaders.getFirst("Cache-Control") == "no-store")
+                requests.add(e.requestURI.toString() to JSONObject(e.requestBody.reader().readText()))
+                val (status, text) = replies.remove()
+                val bytes = text.toByteArray()
+                e.sendResponseHeaders(status, bytes.size.toLong())
+                e.responseBody.write(bytes)
+            }
+        }
+        server.start()
+        val api = CoachApi(AccountSession("https://127.0.0.1:${server.address.port}", "account", "synthetic"))
+        fun reply(text: String, status: Int = 200) { replies.add(status to text) }
+        fun sent(action: String, body: String = "{}") {
+            val (path, json) = requests.remove()
+            check(path == "/v1/coaching/$action" && json.similar(JSONObject(body)))
+        }
+        fun failure(status: Int, call: () -> Unit) {
+            val error = runCatching(call).exceptionOrNull()
+            check(error is AccountFailure && error.status == status && error.message == null)
+        }
+        check(runCatching { failure(0) { error("unrelated") } }.isFailure)
+        val id = "11223344-aaaa-4444-8181-123456789abc"
+        val link = """{"id":"$id","owner":"o@example.org","coach":"c@example.org","role":"viewer","state":"active","side":"coach"}"""
+        reply("""{"links":[$link]}""")
+        check(api.list() == listOf(CoachLink(id, "o@example.org", "c@example.org", "viewer", "active", "coach")))
+        sent("list")
+        for (bad in listOf(link.replace("viewer", "admin"), link.replace("active", "revoked"),
+            link.replace("$id", "invalid"), link.replace("\"o@example.org\"", "1"),
+            link.replace("\"coach\"}", "\"both\"}"), link.dropLast(1) + ""","code":"private"}""", "$link,$link")) {
+            reply("""{"links":[$bad]}""")
+            failure(0) { api.list() }
+            sent("list")
+        }
+        for (status in listOf(400, 401, 403, 409, 503, 302)) {
+            reply("""{"error":"private"}""", status)
+            failure(status) { api.list() }
+            sent("list")
+        }
+        val target = """{"id":"$id"}"""
+        val permission = """{"id":"$id","role":"editor"}"""
+        val code = """{"code":"synthetic-code"}"""
+        val ok = """{"ok":true}"""
+        reply("""{"id":"$id","code":"synthetic-code"}""")
+        check(api.invite("c@example.org", "editor") == CoachInvite(id, "synthetic-code"))
+        sent("invite", """{"email":"c@example.org","role":"editor"}""")
+        reply("""{"owner":"o@example.org","role":"editor"}""")
+        check(api.preview("synthetic-code") == CoachPreview("o@example.org", "editor"))
+        sent("preview", code)
+        reply(target)
+        check(api.accept("synthetic-code") == id)
+        sent("accept", code)
+        reply(ok); api.confirm(id, "editor"); sent("confirm", permission)
+        reply(ok); api.change(id, "editor"); sent("change", permission)
+        reply(ok); api.revoke(id); sent("revoke", target)
+        reply(ok); api.leave(id); sent("leave", target)
+        for (bad in listOf("{}", "[]", """{"ok":false}""", """{"ok":"true"}""", """{"ok":true,"extra":1}""")) {
+            reply(bad)
+            failure(0) { api.confirm(id, "editor") }
+            sent("confirm", permission)
+        }
+        reply("""{"id":"$id","code":null}""")
+        failure(0) { api.invite("c@example.org", "editor") }
+        sent("invite", """{"email":"c@example.org","role":"editor"}""")
+        reply("""{"owner":"o@example.org","role":"owner"}""")
+        failure(0) { api.preview("synthetic-code") }
+        sent("preview", code)
+        reply(permission)
+        failure(0) { api.accept("synthetic-code") }
+        sent("accept", code)
+        val record = "weight:2026-01-01"
+        val value = """["175.25"]"""
+        val rev = 3000000000L
+        fun row(key: String, revision: Long, wire: String?) = JSONObject().put("id", key)
+            .put("rev", revision).put("value", wire ?: JSONObject.NULL).toString()
+        fun page(rows: String, cursor: Long, more: Boolean) =
+            """{"rows":[$rows],"cursor":$cursor,"more":$more}"""
+        fun readSent(cursor: Long) = sent("read", """{"id":"$id","cursor":$cursor}""")
+        val first = page(row(record, rev, value), rev, true)
+        reply(first)
+        reply(page(row("goals:current", rev + 1, null) + "," + row(record, rev + 2, null), rev + 2, false))
+        check(api.read(id).toSet() == setOf(CoachRow(record, rev + 2, null), CoachRow("goals:current", rev + 1, null)))
+        readSent(0); readSent(rev)
+        reply(page(row(record, rev, value), rev, false))
+        check(api.read(id) == listOf(CoachRow(record, rev, value)))
+        readSent(0)
+        reply(page("", 0, false))
+        check(api.read(id).isEmpty()); readSent(0)
+        reply(first); reply("""{"error":"denied"}""", 403)
+        failure(403) { api.read(id) }; readSent(0); readSent(rev)
+        reply(first); reply(first)
+        failure(0) { api.read(id) }; readSent(0); readSent(rev)
+        val tooMany = (1L..17L).joinToString(",") { row("weight:2026-01-${it.toString().padStart(2, '0')}", it, value) }
+        for (bad in listOf(page(tooMany, 17, false), page("", 0, true), page("", 1, false),
+            first.replace("true", "\"true\""), first.replace("$rev", "\"$rev\""),
+            first.replace("$rev", "$rev.5"), first.replace("$record", "notes:private"),
+            first.replace("175.25", "-1"), page("""{"id":"$record","rev":1}""", 1, false),
+            page("""{"id":"$record","rev":1,"value":12}""", 1, false),
+            first.dropLast(1) + """, "extra":true}""")) {
+            reply(bad); failure(0) { api.read(id) }; readSent(0)
+        }
+        fun editSent(wire: String?) = sent("edit", JSONObject().put("id", id).put("record", record)
+            .put("base", rev).put("value", wire ?: JSONObject.NULL).toString())
+        reply(ok); api.edit(id, record, rev, value); editSent(value)
+        reply(ok); api.edit(id, record, rev, null); editSent(null)
+        reply("""{"error":"conflict"}""", 409)
+        failure(409) { api.edit(id, record, rev, value) }; editSent(value)
+        check(runCatching { api.edit(id, record, 0, value) }.exceptionOrNull() is IllegalArgumentException)
+        check(runCatching { api.edit(id, "goals:current", rev, null) }.exceptionOrNull() is IllegalArgumentException)
+        check(runCatching { api.edit(id, record, rev, "[]") }.exceptionOrNull() is IllegalArgumentException)
+        reply("""{"links":[]}""")
+        check(api.list().isEmpty()); sent("list")
+        for (bad in listOf("""{"links":null}""", "not-json", "X".repeat(256 * 1024 + 1))) {
+            reply(bad); failure(0) { api.list() }; sent("list")
+        }
+        reply("""{"owner":"not an email","role":"viewer"}""")
+        failure(0) { api.preview("synthetic-code") }; sent("preview", code)
+        check(requests.isEmpty() && replies.isEmpty())
+        println("Coach API checks passed")
+    } finally {
+        server.stop(0)
+        HttpsURLConnection.setDefaultSSLSocketFactory(previous)
+        dir.deleteRecursively()
+    }
+}

@@ -1,5 +1,10 @@
 # Mark II follow-up
 
+## Coaching access follow-ups
+
+- Consider dismissing the secure access-management dialog and its invitation code on backgrounding, as shared diaries already do. Test physical-device lifecycle and untouched fractional fields through the actual keyboard.
+- Consider optional profile labels instead of registered email. Repeat stale-destination checks against actual notification links when Phase 8 lands.
+
 ## Personal sync follow-ups
 
 - Consider earlier cancellation between pages while preserving serialized pause. Refresh after dialog dismissal without replacing editor drafts.

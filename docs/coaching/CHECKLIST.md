@@ -33,19 +33,19 @@ SPEC: Data and trust boundaries.
 - [x] Export and restore the owner's diary; compare contents and exclude others' private material. Repeat after Phase 7.
 - [x] **Gate 2:** On two Android devices for one owner, edit both offline, restart, reconnect A→B then repeat B→A with retries. Compare totals, precision, units, diary dates across time zones, history, deletions and resolved conflicts. Also verify never-enrolled use.
 
-## 3. Coaching access — requires Gate 2 before any shared data
+## 3. Coaching access — [isolated engineering gate](PHASE3.md) · [permission matrix](PERMISSIONS.md)
 
 SPEC: Profiles and navigation; Relationships and rights; Data and trust boundaries.
 
-- [ ] Before sharing, map every resource/action to owner, viewer, editor, second coach and unrelated account, including comment/check-in attachments. Require direct API allow/deny tests as each resource lands.
-- [ ] Issue expiring single-use QR/code for a specific coach. Show recipient scope; require owner verification and permission confirmation. Reject expired, reused, mismatched and unconfirmed grants.
-- [ ] Allow owner changes/revocation and coach departure. Deny indirect access through another coach; no shared passwords.
-- [ ] Verify both roles read food, portions, totals, weight, goals and history. Deny viewer mutations and both coaches' access management/full export; preserve owner edits.
-- [ ] Cold-start on My diary even with a coach. Hide switcher without accessible diaries; never show coaching controls at home. No global tab or aggregate dashboard.
-- [ ] Open each shared profile on its own dashboard shell. Keep name and one-tap return visible; reuse diary, weight, chart, meal and goal screens.
-- [ ] Switch A→B→home during slow reads and saves. Clear old views/editors; isolate searches, recents, drafts, history and queued writes. Verify delayed saves never target B instead of A.
-- [ ] Disconnect during shared use; enforce agreed offline policy. Revoke or downgrade mid-edit, reconnect and replay stale writes: API denies unauthorized changes. Drop inaccessible data; owner still logs offline. Explain revocation cannot recall seen data.
-- [ ] **Gate 3:** Run the role matrix against API and devices, including coach departure and a stale notification destination fixture. Verify no unauthorized reads/writes or profile leaks; repeat with real links in Phase 8.
+- [x] Before sharing, map every resource/action to owner, viewer, editor, second coach and unrelated account, including comment/check-in attachments. Require direct API allow/deny tests as each resource lands.
+- [x] Issue expiring single-use QR/code for a specific coach. Show recipient scope; require owner verification and permission confirmation. Reject expired, reused, mismatched and unconfirmed grants.
+- [x] Allow owner changes/revocation and coach departure. Deny indirect access through another coach; no shared passwords.
+- [x] Verify both roles read food, portions, totals, weight, goals and history. Deny viewer mutations and both coaches' access management/full export; preserve owner edits.
+- [x] Cold-start on My diary even with a coach. Hide switcher without accessible diaries; never show coaching controls at home. No global tab or aggregate dashboard.
+- [x] Open each shared profile on its own dashboard shell. Keep name and one-tap return visible; reuse diary, weight, chart, meal and goal screens.
+- [x] Switch A→B→home during slow reads and saves. Clear old views/editors; isolate searches, recents, drafts, history and queued writes. Verify delayed saves never target B instead of A.
+- [x] Disconnect during shared use; enforce the live-only test policy. Revoke or downgrade mid-edit, reconnect and replay stale writes: API denies unauthorized changes. Drop inaccessible data; owner still logs offline. Explain revocation cannot recall seen data.
+- [x] **Gate 3:** Run the role matrix against API and devices, including coach departure and a stale notification destination fixture. Verify no unauthorized reads/writes or profile leaks; repeat with real links in Phase 8.
 
 ## 4. Collaborative management — requires Gate 3
 

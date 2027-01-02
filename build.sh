@@ -19,8 +19,8 @@ java -cp "build/tests.jar:$stdlib:build/json.jar" SearchChecksKt
 for suite in RankingChecksKt SearchUiChecksKt UpdateChecksKt; do
     java -cp "build/tests.jar:$stdlib:build/json.jar" "$suite"
 done
-compile -classpath "$platform:$stdlib:build/json.jar" src/account/*.kt src/sync/SyncTypes.kt src/sync/SyncLedger.kt src/sync/SyncWire.kt tests/SyncWireChecks.kt tests/SyncLedgerChecks.kt tests/AccountApiChecks.kt tests/AccountPasskeyChecks.kt tests/AccountPendingChecks.kt -d build/account-tests.jar
-for suite in AccountApiChecksKt dev.koolaid.macrotracker.rewrite.AccountPasskeyChecksKt dev.koolaid.macrotracker.rewrite.AccountPendingChecksKt dev.koolaid.macrotracker.rewrite.SyncWireChecksKt dev.koolaid.macrotracker.rewrite.SyncLedgerChecksKt; do
+compile -classpath "build/json.jar:$platform:$stdlib" src/account/*.kt src/coaching/*.kt tests/CoachApiChecks.kt tests/ProfileGateChecks.kt src/sync/SyncTypes.kt src/sync/SyncLedger.kt src/sync/SyncWire.kt tests/SyncWireChecks.kt tests/SyncLedgerChecks.kt tests/AccountApiChecks.kt tests/AccountPasskeyChecks.kt tests/AccountPendingChecks.kt -d build/account-tests.jar
+for suite in dev.koolaid.macrotracker.rewrite.ProfileGateChecksKt dev.koolaid.macrotracker.rewrite.CoachApiChecksKt AccountApiChecksKt dev.koolaid.macrotracker.rewrite.AccountPasskeyChecksKt dev.koolaid.macrotracker.rewrite.AccountPendingChecksKt dev.koolaid.macrotracker.rewrite.SyncWireChecksKt dev.koolaid.macrotracker.rewrite.SyncLedgerChecksKt; do
     java -cp "build/account-tests.jar:$stdlib:build/json.jar:$platform" "$suite"
 done
 mkdir -p build/generated build/rclasses

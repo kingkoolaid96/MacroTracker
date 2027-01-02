@@ -260,6 +260,7 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
         pending.remember { connected(session, notice) }
         screen("Account") {
             label(session.server, 16, ink, true)
+            action("Diary access") { close(); main.coachAccess(session) }
             action("Personal sync") { syncSettings(session) }
             if (notice.isNotEmpty()) label(notice)
             if (AccountPasskeys.available(main)) action("Link passkey") {

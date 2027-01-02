@@ -281,6 +281,19 @@ class Main : Activity() {
         super.onSaveInstanceState(out)
     }
 
+    private val profiles = CoachProfiles(this)
+    internal fun refreshCoaches() = profiles.refresh()
+
+    override fun onStart() {
+        super.onStart()
+        profiles.start()
+    }
+
+    override fun onStop() {
+        profiles.stop()
+        super.onStop()
+    }
+
     override fun onDestroy() {
         destroyAccount()
         activeSearch?.onReady = null
@@ -341,6 +354,7 @@ class Main : Activity() {
         if (tab == 0) {
             page.put(MeadowHeader(this, palette))
         } else page.label(tabs[tab], 28, ink, true)
+        profiles.attach(if (tab == 0) page else null)
         val history = if (tab == 2) db.weights() else emptyList()
         if (tab == 2) weightTrend(history)
         if (tab != 3 && tab != 1) {

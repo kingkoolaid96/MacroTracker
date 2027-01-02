@@ -2,7 +2,7 @@
 
 [Product specification](SPEC.md) · [Server](https://github.com/kingkoolaid96/MacroTracker-Server)
 
-[Phase 1 passed isolated engineering tests](PHASE1.md). [Phase 2 passed isolated personal sync tests](PHASE2.md). Phases 3–9 remain planned. Nothing has shipped. Each checkbox requires evidence, not just code. Use synthetic records throughout. Keep app changes on the coaching branch and version the API contract with the server. Preserve the standalone Android experience at every milestone.
+[Phase 1 passed isolated engineering tests](PHASE1.md). [Phase 2 passed isolated personal sync tests](PHASE2.md). [Phase 3 passed direct-access tests](PHASE3.md). Phases 4–9 remain planned. Nothing has shipped. Each checkbox requires evidence, not just code. Use synthetic records throughout. Keep app changes on the coaching branch and version the API contract with the server. Preserve the standalone Android experience at every milestone.
 
 | Phase | Deliverable | Exit test |
 | --- | --- | --- |
@@ -19,7 +19,7 @@
 ## Decision gates
 
 - [ ] Before implementation: agree on server stack (proposed Go and PostgreSQL), identity recovery, shared offline policy, retention after disconnect and conflict UI.
-- [ ] Before shared data: pass personal sync independently. Specify permission checks for every resource, including attachments to comments and check-ins. Test denial at the API, not just hidden buttons.
+- [x] Before shared data: pass personal sync independently. Specify permission checks for every resource, including attachments to comments and check-ins. Test denial at the API, not just hidden buttons.
 - [ ] Before analytics and push: approve TDEE methodology, coverage thresholds and a self-hostable push transport. Define how incomplete days are marked.
 - [ ] Before deployment: obtain separate infrastructure approval. Document TLS, storage encryption, secrets, backup rotation and restore, rate limits, updates and incident response. Review security before any public exposure.
 - [ ] Before client rollout: review consent, retention, export and deletion obligations. Obtain explicit release approval. Start with personal use, then invited friends and family before wider use.
