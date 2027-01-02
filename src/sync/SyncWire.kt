@@ -13,13 +13,13 @@ object SyncWire {
     private const val token = """(?:null|"(?:[^"\\\x00-\x1f]|\\(?:["\\/bfnrt]|u[0-9a-fA-F]{4}))*+")"""
     private val compact = Regex("""\[$token(?:,$token){0,10}\]""")
 
-    private fun date(text: String): Boolean = try {
+    internal fun date(text: String): Boolean = try {
         day.matches(text) && LocalDate.parse(text).year > 0
     } catch (_: DateTimeParseException) { false }
 
     fun valid(id: String, value: String?): Boolean {
         val key = id.substringAfter(':', "")
-        val size = when {
+        val legacySize = when {
             id.startsWith("food:") && uuid.matches(key) -> 11
             id.startsWith("weight:") && date(key) -> 1
             id == "goals:current" || id.startsWith("goals:") && date(key) -> 6
@@ -28,20 +28,22 @@ object SyncWire {
         if (value == null) return true
         if (value.length > 4096 || value.toByteArray().size > 4096 || !compact.matches(value)) return false
         val fields = JSONArray(value)
-        if (fields.length() != size) return false
+        val size = fields.length()
+        if (size != legacySize && !(legacySize == 6 && key != "current" && size == 8)) return false
         val strings = List(size) { fields.opt(it) as? String }
         if (strings.any { it != null && ('\u0000' in it || it.toByteArray().decodeToString() != it) }) return false
-        fun number(i: Int, positive: Boolean = false, optional: Boolean = false): Boolean {
+        fun number(i: Int, positive: Boolean = false, optional: Boolean = false, signed: Boolean = false): Boolean {
             val text = strings[i] ?: return optional
             if (!decimal.matches(text)) return false
             val n = text.toDoubleOrNull() ?: return false
-            return n.isFinite() && if (positive) n > 0 else n >= 0
+            return n.isFinite() && (signed || if (positive) n > 0 else n >= 0)
         }
         return when (size) {
             1 -> number(0, positive = true)
-            6 -> (0..4).all { number(it, positive = true, optional = true) } && strings[5]?.let { flags ->
+            6, 8 -> (0..4).all { number(it, positive = true, optional = true) } && strings[5]?.let { flags ->
                 flags.all { it in '0'..'4' } && flags.toSet().size == flags.length
-            } == true
+            } == true && (size == 6 || (number(6, positive = true, optional = true) &&
+                number(7, optional = true, signed = true)))
             else -> date(strings[0] ?: return false) && !strings[1].isNullOrBlank() && strings[2] != null &&
                 number(3, positive = true) && number(4, positive = true) && strings[5] in listOf("0", "1", "2") &&
                 number(6) && (7..10).all { number(it, optional = true) }

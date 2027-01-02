@@ -59,7 +59,8 @@ private fun Main.showContributors(entries: List<Food>, index: Int) {
 internal fun Main.today() {
     val entries = db.foods(day)
     val kcal = total(entries, 0)
-    val target = goal(0)
+    val goals = GoalValues(db.goalsAt(day))
+    val target = checkNotNull(goals[0])
     val left = target - kcal
     page.panel().apply {
         val hero = row()
@@ -132,7 +133,6 @@ internal fun Main.today() {
                 topMargin = -px(10)
             },
         )
-        val noTargets = db.get("noTargets", "")
         layoutPrefs().visible.chunked(2).forEach { pair ->
             val line = row()
             pair.forEach { i ->
@@ -142,7 +142,7 @@ internal fun Main.today() {
                 b.setOnClickListener { showContributors(entries, i) }
                 b.label(names[i] + "  ›", 14, palette.labels[i], true)
                 val amount = total(entries, i)
-                val grams = if (i.toString() in noTargets) null else goal(i)
+                val grams = goals[i]
                 b.label(macroText(amount, grams), 14)
                 if (grams != null) meter(b, amount, grams, palette.fills[i])
             }

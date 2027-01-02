@@ -18,6 +18,17 @@ fun main() {
     check(SyncWire.valid(weight, """["150.5"]"""))
     check(SyncWire.valid("goals:current", """[null,"2",null,null,"1","14"]"""))
     check(SyncWire.valid("goals:2024-02-29", null))
+    val dated = "goals:2024-02-29"
+    val legacy = """["2000",null,"100",null,null,"02"]"""
+    val extended = JSONArray(legacy).put("170.123456789").put("-0.75").toString()
+    check(SyncWire.valid(dated, legacy) && SyncWire.valid(dated, extended))
+    check(!SyncWire.valid("goals:current", extended))
+    check(!SyncWire.valid(dated, JSONArray(legacy).put("175").toString()))
+    for (weekly in listOf("0", "+1.5", JSONObject.NULL))
+        check(SyncWire.valid(dated, JSONArray(legacy).put(JSONObject.NULL).put(weekly).toString()))
+    for ((i, bad) in listOf(1 to "-1", 5 to "00", 6 to "0", 6 to "-1", 6 to "NaN",
+        7 to 1, 7 to "1e500", 7 to "0x1p4", 7 to "", 8 to JSONObject.NULL))
+        check(!SyncWire.valid(dated, JSONArray(extended).put(i, bad).toString()))
     for (bad in listOf("weight:2023-02-29", "goals:2024-2-01", "food:${uuid.uppercase()}", "settings"))
         check(!SyncWire.valid(bad, null))
     for (bad in listOf("0", "-1", "NaN", "1e500", " 1", "2f", "0x1p4"))

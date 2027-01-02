@@ -21,11 +21,14 @@ Policy and required checks, not test results. See [SPEC](SPEC.md) and [CHECKLIST
 
 **Offline and revocation.** For this gate, require live authorization for shared views and edits. Keep shared data in memory only, with no offline writes or replay queue. Clear shared views and drafts on stop, switch, disconnect or loss of rights; discard late responses and reauthorize before reopening. Revocation cannot recall information already seen. Personal logging, goals, weight and history remain available offline without an account. Long-term retention after disconnect remains undecided.
 
-## Future phases · not Phase 3 grants
+## Phase 4 · expanded consent
+
+Phase 3 history means diary records, not superseded values. Change history requires explicit `history:true` for either shared role. Owners see coach identity; peers see relative attribution, not another coach’s email. Android confirmation includes change history for both roles and `collaborative:true` for editors. Only expanded editors may create shared food or weight records or write dated goals. Legacy grants default to neither new permission; role changes rotate the ID and reset omitted rights. Reinvite if needed. Owners can always replace goals. See [evidence](PHASE4.md).
+
+## Future phases · not Phase 4 grants
 
 | Resource / action | Owner | Viewer | Editor | Second coach | Unrelated |
 | --- | --- | --- | --- | --- | --- |
-| 4 · Log food/weight, change dated goals | Yes, always override | No | Yes | Own editor grant only | No |
 | 5 · Schedule/assign plans | Yes | No | Yes | Own editor grant only | No |
 | 5–7 · Manage private coach templates, pair layouts and notes | No | Own only | Own only | Own only | No |
 | 7 · Read pair comments, replies and check-ins | Yes | Own pair | Own pair | No | No |

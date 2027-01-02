@@ -75,7 +75,7 @@ internal fun Main.syncPanel(
     }
 }
 
-private fun syncDescription(id: String, value: String?): String? = runCatching {
+internal fun syncDescription(id: String, value: String?): String? = runCatching {
     val key = id.substringAfter(':')
     val kind = id.substringBefore(':')
     val title = when (kind) {
@@ -100,7 +100,9 @@ private fun syncDescription(id: String, value: String?): String? = runCatching {
     }
     when (kind) {
         "weight" -> "$title\n${number(0)} lb"
-        "goals" -> "$title\n${nutrients(0, fields.getString(5))}"
+        "goals" -> "$title\n${nutrients(0, fields.getString(5))}" +
+            "\nTarget weight: " + (if (fields.isNull(6)) "Unset" else "${number(6)} lb") +
+            "\nWeekly change: " + (if (fields.isNull(7)) "Unset" else "${number(7)} lb")
         else -> {
             val unit = fields.getString(5).toInt()
             val basis = if (unit == 2) "serving (${number(3)} g)" else "${number(3)} g"

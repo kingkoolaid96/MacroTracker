@@ -98,10 +98,10 @@ private class CoachAccess(private val main: Main, private val api: CoachApi) : V
     }
 
     private fun rights(role: String): String {
-        val shared = "View synced food, portions, totals, weight, goals and history, including future updates."
+        val shared = "View synced food, portions, totals, weight, goals and change history, including previous and removed goal values and future updates."
         return when (role) {
             "viewer" -> "Viewer · $shared No changes allowed."
-            "editor" -> "Editor · $shared Can edit or delete existing food and weight entries. Goals are read-only."
+            "editor" -> "Editor · $shared Can log, edit or delete food and weight and set dated goals. Older grants may require a fresh invitation."
             else -> "Unknown role"
         }
     }

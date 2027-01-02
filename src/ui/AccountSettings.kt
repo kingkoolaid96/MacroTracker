@@ -260,6 +260,7 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
         pending.remember { connected(session, notice) }
         screen("Account") {
             label(session.server, 16, ink, true)
+            action("Change history") { history(session) }
             action("Diary access") { close(); main.coachAccess(session) }
             action("Personal sync") { syncSettings(session) }
             if (notice.isNotEmpty()) label(notice)
@@ -274,6 +275,17 @@ internal class AccountDialog(private val main: Main, private val pending: Accoun
             action("Devices") { devices(session) }
             action("Log out") { logout(session) }
             action("Close") { dialog.dismiss() }
+        }
+    }
+
+    private fun history(session: AccountSession, cursor: Long = 0): Unit = main.run {
+        request("Loading changes…", { CoachApi(session).history("", cursor) }) { result ->
+            pending.remember { history(session, cursor) }
+            screen("Synced changes") {
+                action("Back to account") { connected(session) }
+                result.fold({ events -> main.changes(this, events) { history(session, it) } },
+                    { label(errorText(it)) })
+            }
         }
     }
 

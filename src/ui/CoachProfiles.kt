@@ -1,6 +1,7 @@
 package dev.koolaid.macrotracker.rewrite
 
 import android.app.Dialog
+import java.time.LocalDate
 import android.net.ConnectivityManager
 import android.net.Network
 import android.os.Handler
@@ -149,7 +150,7 @@ internal class CoachProfiles(private val main: Main) {
     }
 
     private fun load(account: AccountSession, link: CoachLink, ticket: ProfileGate.Ticket,
-                     edit: Pair<CoachRow, String?>? = null) {
+                     edit: Pair<CoachRow, String?>? = null, day: LocalDate = LocalDate.now()) {
         if (!gate.live(ticket) || dialog == null) return
         generation++
         handler.removeCallbacksAndMessages(null)
@@ -161,7 +162,10 @@ internal class CoachProfiles(private val main: Main) {
                 check(session() == account && gate.live(ticket))
                 if (edit != null) {
                     check(link.role == "editor")
-                    api.edit(ticket.id, edit.first.id, edit.first.rev, edit.second)
+                    val row = edit.first
+                    if (row.value == null || row.id.startsWith("goals:"))
+                        api.write(ticket.id, row.id, row.rev, edit.second)
+                    else api.edit(ticket.id, row.id, row.rev, edit.second)
                 }
                 check(gate.live(ticket))
                 val rows = api.read(ticket.id)
@@ -171,15 +175,52 @@ internal class CoachProfiles(private val main: Main) {
             main.runOnUiThread {
                 if (!gate.live(ticket)) return@runOnUiThread
                 val rows = result.getOrNull() ?: return@runOnUiThread home(
-                    if (edit == null) "Shared diary unavailable." else "Change not confirmed. Reopen to check.")
+                    when ((result.exceptionOrNull() as? AccountFailure)?.status) {
+                        409 -> "Someone changed this entry. Reopen to compare before saving."
+                        403 -> "Permission denied. Ask the owner to check your access."
+                        else -> if (edit == null) "Shared diary unavailable." else "Change not confirmed. Reopen to check."
+                    })
                 page.removeAllViews()
                 try {
-                    main.coachDashboard(page, link, rows) { row, value ->
-                        if (gate.live(ticket) && link.role == "editor" && row in rows) {
-                            load(account, link, gate.select(ticket.id), row to value)
+                    main.coachDashboard(page, link, rows, day, { selected, cursor ->
+                        if (gate.live(ticket)) history(account, link, gate.select(ticket.id), selected, cursor)
+                    }) { row, value, selected ->
+                        val known = rows.firstOrNull { it.id == row.id }
+                        val valid = if (known == null) row.rev == 0L && row.value == null && value != null else known === row
+                        if (gate.live(ticket) && link.role == "editor" && valid) {
+                            load(account, link, gate.select(ticket.id), row to value, selected)
                         }
                     }
                 } catch (_: Exception) { home("Cannot display shared diary."); return@runOnUiThread }
+                renew(account, link, ticket)
+            }
+        }
+    }
+
+    private fun history(account: AccountSession, link: CoachLink, ticket: ProfileGate.Ticket,
+                        day: LocalDate, cursor: Long) {
+        handler.removeCallbacksAndMessages(null)
+        val page = screen(link.owner, true)
+        with(main) { page.label("Loading changes…") }
+        thread(name = "shared-changes") {
+            val result = runCatching {
+                check(gate.live(ticket) && session() == account)
+                val events = CoachApi(account).history(ticket.id, cursor)
+                check(session() == account)
+                events
+            }
+            main.runOnUiThread {
+                if (!gate.live(ticket)) return@runOnUiThread
+                val events = result.getOrNull() ?: return@runOnUiThread home("History unavailable.")
+                page.removeAllViews()
+                with(main) {
+                    page.action("Back to dashboard") {
+                        if (gate.live(ticket)) load(account, link, gate.select(ticket.id), day = day)
+                    }
+                    changes(page, events) { next ->
+                        if (gate.live(ticket)) history(account, link, gate.select(ticket.id), day, next)
+                    }
+                }
                 renew(account, link, ticket)
             }
         }

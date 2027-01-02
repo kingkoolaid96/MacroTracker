@@ -2,7 +2,7 @@
 
 [Product specification](SPEC.md) · [Server](https://github.com/kingkoolaid96/MacroTracker-Server)
 
-[Phase 1 passed isolated engineering tests](PHASE1.md). [Phase 2 passed isolated personal sync tests](PHASE2.md). [Phase 3 passed direct-access tests](PHASE3.md). Phases 4–9 remain planned. Nothing has shipped. Each checkbox requires evidence, not just code. Use synthetic records throughout. Keep app changes on the coaching branch and version the API contract with the server. Preserve the standalone Android experience at every milestone.
+[Phase 1 passed isolated engineering tests](PHASE1.md). [Phase 2 passed isolated personal sync tests](PHASE2.md). [Phase 3 passed direct-access tests](PHASE3.md). [Phase 4 passed collaborative management tests](PHASE4.md). Phases 5–9 remain planned. Nothing has shipped. Each checkbox requires evidence, not just code. Use synthetic records throughout. Keep app changes on the coaching branch and version the API contract with the server. Preserve the standalone Android experience at every milestone.
 
 | Phase | Deliverable | Exit test |
 | --- | --- | --- |

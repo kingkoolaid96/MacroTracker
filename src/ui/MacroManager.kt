@@ -6,7 +6,7 @@ import android.graphics.*
 import android.view.*
 import android.widget.*
 
-internal fun Main.goal(i: Int) = db.get(names[i], defaults[i]).toDouble()
+internal data class GoalSnapshot(val day: java.time.LocalDate, val initial: String?, val expected: String?)
 
 internal fun Main.layoutPrefs() =
     macroLayout(
@@ -17,10 +17,17 @@ internal fun Main.layoutPrefs() =
 
 internal fun Main.manageMacros() {
     var layout = restored?.layout ?: layoutPrefs()
-    val untargeted = db.get("noTargets", "")
+    val snapshot = restored?.goalSnapshot ?: run {
+        val selected = day
+        val exact = db.goalsOn(selected)
+        GoalSnapshot(selected, exact ?: db.goalsAt(selected), exact)
+    }
+    val fields = GoalFields(GoalValues(snapshot.initial))
+    val confirmation = GoalConfirmation(snapshot.expected != null)
     val form = stack().apply { setPadding(px(16), px(4), px(16), px(12)) }
-    val energy = form.numberRow("Calories (kcal)", "Required", goal(0))
-    val inputs = mutableMapOf(0 to energy)
+    form.label("From ${snapshot.day} until the next goal change", 15, ink, true)
+    val inputs = fields.inputs
+    inputs[0] = form.numberRow("Calories (kcal)", "Required", fields.goals[0])
     form.label("Check to show on the diary. Leave grams blank to track without a goal.", 14, dim)
     val list = stack()
     form.put(list, 6)
@@ -52,7 +59,7 @@ internal fun Main.manageMacros() {
         val amount =
             line
                 .field("None", number = false)
-                .bindNumber(if (i.toString() in untargeted) null else goal(i))
+                .bindNumber(fields.goals[i])
         amount.contentDescription = "${names[i]} goal in grams"
         amount.gravity = Gravity.END or Gravity.CENTER_VERTICAL
         amount.layoutParams = LinearLayout.LayoutParams(px(70), -2)
@@ -85,7 +92,8 @@ internal fun Main.manageMacros() {
         13,
         dim,
     )
-    restored?.goals?.forEachIndexed { i, v -> if (v != null) inputs.getValue(i).setText(v) }
+    goalWeights(form, fields)
+    restored?.goals?.forEach { i, v -> if (v != null) inputs.getValue(i).setText(v) }
     val dialog =
         AlertDialog.Builder(this)
             .setTitle("Macros & goals")
@@ -98,28 +106,40 @@ internal fun Main.manageMacros() {
     )
     macroDraft = { draft ->
         draft.layout = layout
-        draft.goals = names.indices.map { inputs.getValue(it).draftText() }
+        draft.goalSnapshot = snapshot
+        draft.goals = fields.draft()
     }
     dialog.setOnDismissListener { macroDraft = null }
     dialog.getButton(-2).setTextColor(dim)
     dialog.getButton(-1).setTextColor(accent)
     dialog.getButton(-1).setOnClickListener {
-        val missing = mutableListOf<Int>()
-        val goals = mutableMapOf<String, String>()
-        for ((id, input) in inputs) {
-            if (id != 0 && input.str().isEmpty()) {
-                missing.add(id)
-                continue
-            }
-            val value = input.num()
-            if (value == null || value <= 0) {
-                input.requestFocus()
-                input.error = "Enter a positive whole number"
-                return@setOnClickListener
-            }
-            goals[names[id]] = value.toString().removeSuffix(".0")
+        val value = fields.validated() ?: return@setOnClickListener
+        val layoutOnly = layout != layoutPrefs() && value == fields.goals.encode(emptyMap())
+        if (!layoutOnly && !confirmation.ready(value)) {
+            dialog.getButton(-1).text = "Confirm replacement"
+            toast("Replace goals starting ${snapshot.day}?")
+            return@setOnClickListener
         }
-        db.saveGoals(goals, missing, layout)
+        var saved = false
+        try {
+            db.transaction {
+                if (!layoutOnly) {
+                    if (db.goalsAt(snapshot.day) != snapshot.initial) return@transaction
+                    if (!db.saveDatedGoals(snapshot.day, value, snapshot.expected)) return@transaction
+                }
+                db.set("visibleMacros", layout.visible.joinToString(""))
+                db.set("order", layout.order.joinToString(""))
+                db.set("fiber", (4 in layout.enabled).toString())
+                saved = true
+            }
+        } catch (_: Exception) {
+            toast("Could not save macros and goals. Check the values and try again.")
+            return@setOnClickListener
+        }
+        if (!saved) {
+            toast("Goals changed. Cancel and reopen to review the latest values.")
+            return@setOnClickListener
+        }
         dialog.dismiss()
         if (tab == 0) show(0) else toast("Macros saved")
     }

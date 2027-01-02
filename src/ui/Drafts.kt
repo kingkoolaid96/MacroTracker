@@ -23,7 +23,8 @@ internal data class EditorDraft(
 
 internal class ScreenDraft {
     var editor: EditorDraft? = null
-    var goals: List<String?>? = null
+    var goalSnapshot: GoalSnapshot? = null
+    var goals: Map<Int, String?>? = null
     var layout: MacroLayout? = null
     var weight: String? = null
     var query = ""

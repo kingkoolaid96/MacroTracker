@@ -267,6 +267,27 @@ class Diary(ctx: Context) : SQLiteOpenHelper(ctx, "diary.db", null, 4) {
         return JSONArray(targets.map { it ?: JSONObject.NULL }).put(if (missing == "-") "" else missing).toString()
     }
 
+    // ISO dates sort chronologically. The legacy baseline applies only before the first change.
+    fun goalsAt(day: LocalDate): String? = atomic {
+        readableDatabase.rawQuery(
+            "SELECT value FROM goalHistory WHERE day<=? ORDER BY day DESC LIMIT 1", arrayOf(day.toString()),
+        ).use { if (it.moveToFirst()) it.getString(0) else currentGoals() }
+    }
+
+    fun goalsOn(day: LocalDate): String? =
+        readableDatabase.rawQuery("SELECT value FROM goalHistory WHERE day=?", arrayOf(day.toString())).use {
+            if (it.moveToFirst()) it.getString(0) else null
+        }
+
+    fun saveDatedGoals(day: LocalDate, value: String, expected: String?): Boolean = atomic {
+        if (goalsOn(day) != expected) return@atomic false
+        require(SyncWire.valid("goals:$day", value))
+        val row = JSONArray(value)
+        require(row.length() == 8 && !row.isNull(0))
+        storeHistory(day, row.toString())
+        true
+    }
+
     private fun storeHistory(day: LocalDate, value: String) {
         writableDatabase.execSQL("REPLACE INTO goalHistory VALUES(?,?)", arrayOf(day.toString(), value))
     }
@@ -297,14 +318,6 @@ class Diary(ctx: Context) : SQLiteOpenHelper(ctx, "diary.db", null, 4) {
     private fun uuid(text: String) = text.also { require(UUID.fromString(it).toString() == it) }
 
     private fun validMissing(s: String) = s.all { it in '0'..'4' } && s.toSet().size == s.length
-
-    private fun checkGoals(row: JSONArray) {
-        require(row.length() == 6 && validMissing(row.get(5) as String))
-        for (i in names.indices) if (!row.isNull(i)) {
-            val target = (row.get(i) as String).toDouble()
-            require(target.isFinite() && target > 0)
-        }
-    }
 
     private fun readFood(r: JSONArray, start: Int): Food {
         val food = Food(
@@ -350,7 +363,7 @@ class Diary(ctx: Context) : SQLiteOpenHelper(ctx, "diary.db", null, 4) {
                 }
             }
             "goals" -> {
-                if (row != null) checkGoals(row)
+                require(SyncWire.valid(id, value))
                 if (key == "current") {
                     (names + "noTargets").forEachIndexed { i, name ->
                         if (row == null || row.isNull(i)) db.delete("settings", "k=?", arrayOf(name))
@@ -416,10 +429,10 @@ class Diary(ctx: Context) : SQLiteOpenHelper(ctx, "diary.db", null, 4) {
         }
         if (!root.has("goalHistory")) root.put("goalHistory", JSONArray())
         rows("goalHistory", 2) { r ->
-            val history = JSONArray(r.getString(1))
-            checkGoals(history)
-            writableDatabase.execSQL("INSERT INTO goalHistory VALUES(?,?)",
-                arrayOf(LocalDate.parse(r.getString(0)).toString(), history.toString()))
+            val day = r.getString(0)
+            val history = r.getString(1)
+            require(day != "current" && SyncWire.valid("goals:$day", history))
+            writableDatabase.execSQL("INSERT INTO goalHistory VALUES(?,?)", arrayOf(day, JSONArray(history).toString()))
         }
         rows("weights", 2) { r ->
             val w = r.getDouble(1)

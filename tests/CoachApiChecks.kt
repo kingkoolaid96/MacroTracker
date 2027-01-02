@@ -70,7 +70,7 @@ fun main() {
             sent("list")
         }
         val target = """{"id":"$id"}"""
-        val permission = """{"id":"$id","role":"editor"}"""
+        val permission = """{"id":"$id","role":"editor","collaborative":true,"history":true}"""
         val code = """{"code":"synthetic-code"}"""
         val ok = """{"ok":true}"""
         reply("""{"id":"$id","code":"synthetic-code"}""")
@@ -84,6 +84,9 @@ fun main() {
         sent("accept", code)
         reply(ok); api.confirm(id, "editor"); sent("confirm", permission)
         reply(ok); api.change(id, "editor"); sent("change", permission)
+        val viewer = """{"id":"$id","role":"viewer","history":true}"""
+        reply(ok); api.confirm(id, "viewer"); sent("confirm", viewer)
+        reply(ok); api.change(id, "viewer"); sent("change", viewer)
         reply(ok); api.revoke(id); sent("revoke", target)
         reply(ok); api.leave(id); sent("leave", target)
         for (bad in listOf("{}", "[]", """{"ok":false}""", """{"ok":"true"}""", """{"ok":true,"extra":1}""")) {
@@ -147,6 +150,60 @@ fun main() {
         }
         reply("""{"owner":"not an email","role":"viewer"}""")
         failure(0) { api.preview("synthetic-code") }; sent("preview", code)
+        val goal = "goals:2026-01-01"
+        val legacy = """["2100",null,"180",null,null,"02"]"""
+        val goals = """["2100",null,"180",null,null,"02","170.123456789","-0.5"]"""
+        val meal = """["2026-01-01","Rice","Lunch","100","1","1","120.123456789",null,null,null,null]"""
+        fun writeSent(key: String, base: Long, wire: String?) = sent("write", JSONObject().put("id", id)
+            .put("record", key).put("base", base).put("value", wire ?: JSONObject.NULL).toString())
+        for ((key, wire) in listOf(record to value, goal to goals, "food:$id" to meal)) {
+            reply(ok); api.write(id, key, 0, wire); writeSent(key, 0, wire)
+            reply(ok); api.write(id, key, rev, wire); writeSent(key, rev, wire)
+        }
+        reply(ok); api.write(id, record, rev, null); writeSent(record, rev, null)
+        for (status in listOf(403, 409)) {
+            reply("{}", status); failure(status) { api.write(id, goal, rev, goals) }; writeSent(goal, rev, goals)
+        }
+        fun invalidWrite(key: String, base: Long, wire: String?) {
+            check(runCatching { api.write(id, key, base, wire) }.exceptionOrNull() is IllegalArgumentException)
+        }
+        invalidWrite(record, -1, value)
+        invalidWrite(record, 0, null)
+        invalidWrite("goals:current", rev, legacy)
+        invalidWrite(goal, rev, null)
+        invalidWrite(goal, rev, legacy)
+        invalidWrite(goal, rev, goals.replace("\"2100\"", "null"))
+        check(runCatching { api.edit(id, goal, rev, goals) }.exceptionOrNull() is IllegalArgumentException)
+        val day = "2026-01-01"
+        fun event() = JSONObject().put("rev", rev).put("record", goal).put("day", day)
+            .put("actor", "You").put("kind", "update").put("before", legacy).put("after", goals)
+        fun history(events: String, more: Boolean = false) = """{"events":[$events],"more":$more}"""
+        fun historySent(linkId: String, cursor: Long) = sent("history", """{"id":"$linkId","cursor":$cursor}""")
+        val deleted = event().put("rev", rev - 1).put("record", "food:$id").put("actor", "Another coach")
+            .put("kind", "delete").put("before", JSONObject.NULL).put("after", JSONObject.NULL)
+        reply(history("${event()},$deleted", true))
+        val events = api.history(id)
+        check(events == CoachHistory(listOf(CoachEvent(rev, goal, day, "You", "update", legacy, goals),
+            CoachEvent(rev - 1, "food:$id", day, "Another coach", "delete", null, null)), true))
+        check(!events.toString().contains("2100"))
+        historySent(id, 0)
+        reply("{}", 403); failure(403) { api.history(id, rev - 1) }; historySent(id, rev - 1)
+        reply(history(event().put("record", "goals:current").put("day", JSONObject.NULL)
+            .put("actor", "Owner").put("after", legacy).toString()))
+        check(api.history("").events.single().day == null); historySent("", 0)
+        reply(history(event().put("actor", "c@example.org").toString()))
+        check(api.history("", rev + 1).events.single().actor == "c@example.org"); historySent("", rev + 1)
+        reply(history("")); check(api.history(id, rev) == CoachHistory(emptyList(), false)); historySent(id, rev)
+        reply(history(event().toString())); failure(0) { api.history(id, rev) }; historySent(id, rev)
+        for (bad in listOf(history("", true), history("${event()},${event()}"), history("$deleted,${event()}"),
+            history((0..8).joinToString(",") { event().put("rev", rev - it).toString() }),
+            history(event().toString()).replace("false", "\"false\""), history(deleted.put("before", meal).toString()))) {
+            reply(bad); failure(0) { api.history(id) }; historySent(id, 0)
+        }
+        for ((key, bad) in listOf("rev" to "1", "rev" to 0, "actor" to "c@example.org", "day" to "2026-02-30",
+            "record" to "notes:private", "kind" to "unknown", "before" to 1, "after" to "[]", "extra" to true)) {
+            reply(history(event().put(key, bad).toString())); failure(0) { api.history(id) }; historySent(id, 0)
+        }
         check(requests.isEmpty() && replies.isEmpty())
         println("Coach API checks passed")
     } finally {

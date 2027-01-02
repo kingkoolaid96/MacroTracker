@@ -47,14 +47,14 @@ SPEC: Profiles and navigation; Relationships and rights; Data and trust boundari
 - [x] Disconnect during shared use; enforce the live-only test policy. Revoke or downgrade mid-edit, reconnect and replay stale writes: API denies unauthorized changes. Drop inaccessible data; owner still logs offline. Explain revocation cannot recall seen data.
 - [x] **Gate 3:** Run the role matrix against API and devices, including coach departure and a stale notification destination fixture. Verify no unauthorized reads/writes or profile leaks; repeat with real links in Phase 8.
 
-## 4. Collaborative management — requires Gate 3
+## 4. Collaborative management — [engineering evidence](PHASE4.md)
 
 SPEC: Relationships and rights; Three ways to manage meals.
 
-- [ ] Let owner/editor log, correct and remove consumed foods and weights, including past dates. Preserve original portion and nutrient precision; record actor.
-- [ ] Store author, effective date and old/new values for calories, tracked nutrients, target weight and weekly change. Resolve overlaps explicitly.
-- [ ] Apply historical targets by diary date; test future changes against prior adherence. Day-specific schedules remain an unresolved follow-up.
-- [ ] **Gate 4:** Compare both devices after corrections and deletions; verify attribution, viewer denial and immediate owner override of every target without locks, approvals or veto.
+- [x] Let owner/editor log, correct and remove consumed foods and weights, including past dates. Preserve original portion and nutrient precision; record actor.
+- [x] Store author, effective date and old/new values for calories, tracked nutrients, target weight and weekly change. Resolve overlaps explicitly.
+- [x] Apply historical targets by diary date; test future changes against prior adherence. Day-specific schedules remain an unresolved follow-up.
+- [x] **Gate 4:** Compare both devices after corrections and deletions; verify attribution, viewer denial and immediate owner override of every target without locks, approvals or veto.
 
 ## 5. Planning — requires Gate 4
 

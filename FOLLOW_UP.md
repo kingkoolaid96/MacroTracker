@@ -2,6 +2,8 @@
 
 ## Coaching access follow-ups
 
+- Expose history and collaboration flags in link listings to hide unsupported actions on legacy grants instead of relying on server denial. Consider same-role reauthorization with fresh consent and grant rotation. Keep recurring schedules separate from effective dates.
+
 - Consider dismissing the secure access-management dialog and its invitation code on backgrounding, as shared diaries already do. Test physical-device lifecycle and untouched fractional fields through the actual keyboard.
 - Consider optional profile labels instead of registered email. Repeat stale-destination checks against actual notification links when Phase 8 lands.
 

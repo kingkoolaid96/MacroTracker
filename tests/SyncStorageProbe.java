@@ -60,6 +60,50 @@ public class SyncStorageProbe extends ContextWrapper {
         return db;
     }
 
+    static void datedGoals(File dir) throws JSONException {
+        check(dir.mkdir(), "fresh goals directory");
+        SyncStorageProbe context = new SyncStorageProbe(dir);
+        Diary db = new Diary(context);
+        LocalDate start = LocalDate.parse("2028-02-29"), future = start.plusDays(5);
+        String baseline = "[\"1900\",null,null,null,null,\"14\"]";
+        String past = "[\"2000\",null,null,null,null,\"1234\"]";
+        String plan = "[\"2100\",\"110\",\"222\",\"66\",\"24\",\"\",\"157.12345678901235\",\"-0.75\"]";
+        String revised = "[\"2010\",null,null,null,null,\"1234\",null,\"0\"]";
+        check(db.saveDatedGoals(future, plan, null), "schedule while offline");
+        check(db.goalsAt(start) == null && !db.syncRecords().containsKey("goals:current"), "default changed");
+        db.applySync("goals:current", baseline);
+        db.applySync("goals:"+start, past);
+        check(baseline.equals(db.goalsAt(start.minusDays(1))), "legacy fallback");
+        check(past.equals(db.goalsAt(future.minusDays(1))) && db.goalsOn(future.minusDays(1)) == null, "future bleed");
+        check(plan.equals(db.goalsAt(future)) && plan.equals(db.goalsAt(future.plusDays(99))), "inclusive range");
+        check(!db.saveDatedGoals(start, revised, null) && past.equals(db.goalsOn(start)), "unconfirmed replacement");
+        check(db.saveDatedGoals(start, revised, past), "replace legacy row");
+        check(!db.saveDatedGoals(start, plan, past) && revised.equals(db.goalsOn(start)), "stale replacement");
+        for (String invalid : Arrays.asList(past, plan.replace("\"2100\"", "null"),
+                plan.replace("157.12345678901235", "0"), plan.replace("-0.75", "NaN"))) {
+            try { db.saveDatedGoals(start, invalid, revised); throw new AssertionError("invalid goal saved"); }
+            catch (IllegalArgumentException expected) { check(revised.equals(db.goalsOn(start)), "invalid write"); }
+        }
+        try { db.applySync("goals:current", plan); throw new AssertionError("extended legacy baseline"); }
+        catch (IllegalArgumentException expected) { check(baseline.equals(db.goalsAt(start.minusDays(1))), "fallback changed"); }
+        Map<String,String> records = db.syncRecords();
+        check(records.size()==3 && plan.equals(records.get("goals:"+future)), "export precision");
+        String backup = db.backup();
+        db.close();
+        db = new Diary(context);
+        check(records.equals(db.syncRecords()), "offline restart");
+        db.applySync("goals:"+future, null);
+        check(revised.equals(db.goalsAt(future)), "deleted change still active");
+        db.applySync("goals:"+future, records.get("goals:"+future));
+        check(records.equals(db.syncRecords()), "extended sync round trip");
+        db.applySync("goals:"+start, null);
+        db.restore(backup);
+        check(records.equals(db.syncRecords()) && revised.equals(db.goalsAt(start)), "extended backup restore");
+        try { db.restore(backup.replace("-0.75", "Infinity")); throw new AssertionError("invalid weekly change restored"); }
+        catch (IllegalArgumentException expected) { check(records.equals(db.syncRecords()), "invalid restore not rolled back"); }
+        db.close();
+    }
+
     public static void main(String[] args) throws Exception {
         File dir = new File(args[0]);
         JSONObject legacy = new JSONObject();
@@ -68,6 +112,7 @@ public class SyncStorageProbe extends ContextWrapper {
         Map<String,String> migrated = db.syncRecords();
         check(migrated.size() == 4 && migrated.containsKey("goals:current"), "duplicates and current goals");
         check(migrated.get("weight:"+day).equals("[\"171.12345678901235\"]"), "weight precision");
+        datedGoals(new File(dir, "dated"));
         Diary other = migrate(new File(dir, "copy"), 1, null);
         check(migrated.equals(other.syncRecords()), "deterministic migration independent of rowid");
         double exported = legacy.getJSONArray("foods").getJSONArray(0).getDouble(5);

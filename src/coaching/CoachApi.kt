@@ -15,6 +15,13 @@ data class CoachRow(val id: String, val rev: Long, val value: String?) {
     override fun toString() = "CoachRow(redacted)"
 }
 
+data class CoachHistory(val events: List<CoachEvent>, val more: Boolean)
+
+data class CoachEvent(val rev: Long, val record: String, val day: String?, val actor: String,
+                      val kind: String, val before: String?, val after: String?) {
+    override fun toString() = "CoachEvent(redacted)"
+}
+
 class CoachApi(private val session: AccountSession) {
     private val api = AccountApi(session.server)
     private val uuid = Regex("[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
@@ -71,8 +78,13 @@ class CoachApi(private val session: AccountSession) {
         require(length() == 1 && opt("ok") == true)
     }
 
-    fun confirm(id: String, role: String) = update("confirm", target(id).put("role", role))
-    fun change(id: String, role: String) = update("change", target(id).put("role", role))
+    private fun permission(id: String, role: String) = target(id).put("role", role).apply {
+        put("history", true)
+        if (role == "editor") put("collaborative", true)
+    }
+
+    fun confirm(id: String, role: String) = update("confirm", permission(id, role))
+    fun change(id: String, role: String) = update("change", permission(id, role))
     fun revoke(id: String) = update("revoke", target(id))
     fun leave(id: String) = update("leave", target(id))
 
@@ -93,6 +105,61 @@ class CoachApi(private val session: AccountSession) {
             if (!page.more) return latest.values.toList()
             cursor = page.cursor
         }
+    }
+
+    private fun JSONObject.nullableText(key: String): String? =
+        if (opt(key) === JSONObject.NULL) null else text(key)
+
+    private fun JSONObject.event(own: Boolean): CoachEvent {
+        require(length() == 7)
+        val rev = opt("rev")
+        require(rev is Int || rev is Long)
+        val record = text("record")
+        val day = nullableText("day")
+        val actor = text("actor")
+        val kind = text("kind")
+        val before = nullableText("before")
+        val after = nullableText("after")
+        require(kind in listOf("create", "update", "delete"))
+        if (own) {
+            if (actor != "Owner") email("actor")
+        } else require(actor in listOf("Owner", "You", "Another coach"))
+        require(SyncWire.valid(record, before) && SyncWire.valid(record, after))
+        if (!record.startsWith("goals:")) require(before == null && after == null)
+        when {
+            record == "goals:current" -> require(day == null)
+            record.startsWith("food:") -> require(day == null || SyncWire.date(day))
+            else -> require(day == record.substringAfter(':'))
+        }
+        return CoachEvent((rev as Number).toLong(), record, day, actor, kind, before, after)
+    }
+
+    fun history(id: String, cursor: Long = 0): CoachHistory {
+        require(cursor >= 0)
+        return post("history", target(id).put("cursor", cursor)) {
+            require(length() == 2)
+            val more = requireNotNull(opt("more") as? Boolean)
+            val rows = requireNotNull(optJSONArray("events"))
+            require(rows.length() <= 8 && (!more || rows.length() > 0))
+            var previous = cursor
+            val events = List(rows.length()) { i ->
+                val event = requireNotNull(rows.optJSONObject(i)).event(id.isEmpty())
+                require(event.rev > 0 && (previous == 0L || event.rev < previous))
+                previous = event.rev
+                event
+            }
+            CoachHistory(events, more)
+        }
+    }
+
+    fun write(id: String, record: String, base: Long, value: String?) {
+        require(base >= 0 && (base > 0 || value != null) && SyncWire.valid(record, value))
+        if (record.startsWith("goals:")) {
+            val goals = JSONArray(requireNotNull(value))
+            require(goals.length() == 8 && !goals.isNull(0))
+        }
+        update("write", target(id).put("record", record).put("base", base)
+            .put("value", value ?: JSONObject.NULL))
     }
 
     fun edit(id: String, record: String, base: Long, value: String?) {

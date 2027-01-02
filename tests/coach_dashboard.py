@@ -27,6 +27,7 @@ fun main() {
     check(view.days == listOf(day, day.minusDays(1)))
     check(view.goalsAt(day)?.get(0) == 2100.0 && view.goalsAt(day)?.get(1) == null)
     check(view.goalsAt(day.minusDays(2)) == null && view.current?.first() == 2200.0)
+    check(view.current?.get(2) == defaults[2].toDouble())
     check(SharedDiary(link, emptyList()).days.isEmpty())
     for (bad in listOf(link.copy(side="owner"), link.copy(state="accepted"),
                        link.copy(role="unknown"), link.copy(owner=link.coach))) {

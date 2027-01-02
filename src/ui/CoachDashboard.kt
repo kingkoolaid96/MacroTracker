@@ -32,10 +32,8 @@ internal class SharedDiary(private val link: CoachLink, rows: List<CoachRow>) {
                 }
                 "weight" -> weights[LocalDate.parse(key)] = row to data.getDouble(0)
                 "goals" -> {
-                    val missing = data.getString(5)
-                    val targets = names.indices.map {
-                        if (data.isNull(it) || it.toString() in missing) null else data.getDouble(it)
-                    }
+                    val fields = GoalValues(value)
+                    val targets = names.indices.map { fields[it] }
                     if (key == "current") current = targets else goals[LocalDate.parse(key)] = targets
                 }
             }
@@ -80,12 +78,14 @@ internal fun Main.coachDashboard(
     content: LinearLayout,
     link: CoachLink,
     rows: List<CoachRow>,
-    save: (CoachRow, String?) -> Unit,
+    initialDay: LocalDate,
+    historyPage: (LocalDate, Long) -> Unit,
+    save: (CoachRow, String?, LocalDate) -> Unit,
 ) {
     val diary = SharedDiary(link, rows)
     val today = LocalDate.now()
     val trend = diary.trend(today)
-    var selected = today
+    var selected = initialDay
     val pageSize = 14
     var offset = 0
 
@@ -137,13 +137,13 @@ internal fun Main.coachDashboard(
                     error.text = "Check the change. Use whole calories and grams, up to two decimals for other units, and a positive portion or weight."
                     return@button
                 }
-                save(edit, value)
+                save(edit, value, selected)
             }
             body.button("Cancel") { render() }
             body.button("Delete entry") {
                 body.removeAllViews()
                 body.label("Delete $title on $selected from ${link.owner}’s diary?", 17, ink, true)
-                body.button("Confirm deletion", true) { save(edit, null) }
+                body.button("Confirm deletion", true) { save(edit, null, selected) }
                 body.button("Cancel") { render() }
             }
             return
@@ -160,11 +160,43 @@ internal fun Main.coachDashboard(
             button("Today") { select(today) }
             button("Next day") { select(selected.plusDays(1)) }
         }
+        val exact = rows.firstOrNull { it.id == "goals:$selected" }
+        val dated = diary.goals.floorKey(selected)
+        val effective = rows.firstOrNull { it.id == "goals:${dated ?: "current"}" }?.value
+        if (link.role == "editor") {
+            fun entry(weight: Boolean) {
+                body.removeAllViews()
+                coachEntry(body, selected, weight, { render() }) { id, value ->
+                    if (body.parent === content && body.isAttachedToWindow) {
+                        val row = rows.firstOrNull { it.id == id }
+                        if (row?.value == null) save(row ?: CoachRow(id, 0, null), value, selected)
+                        else toast("Entry already exists. Edit it instead.")
+                    }
+                }
+            }
+            if (!selected.isAfter(today)) body.row().apply {
+                button("Log food") { entry(false) }
+                if (selected !in diary.weights) button("Log weight") { entry(true) }
+            }
+            body.button("Set goals from this date") {
+                body.removeAllViews()
+                goalForm(body, selected, effective, exact?.value != null, { render() }) { value ->
+                    if (body.parent === content && body.isAttachedToWindow)
+                        save(exact ?: CoachRow("goals:$selected", 0, null), value, selected)
+                }
+            }
+        }
+        body.button("Change history") { historyPage(selected, 0) }
         val entries = diary.meals[selected].orEmpty()
         val foods = entries.map { it.second }
-        val targets = if (selected == today) diary.current ?: diary.goalsAt(selected) else diary.goalsAt(selected)
+        val targets = diary.goalsAt(selected) ?: diary.current
         body.panel().apply {
             label("Daily totals / goals", 18, ink, true)
+            if (effective != null) {
+                val data = JSONArray(effective)
+                if (!data.isNull(6)) label("Target weight: ${data.getString(6)} lb", 15, ink)
+                if (!data.isNull(7)) label("Weekly change: ${data.getString(7)} lb", 15, ink)
+            }
             if (targets == null) label("No saved goals for this date", 14, dim)
             names.indices.forEach { i ->
                 val missing = foods.count { it.value(i) == null }
