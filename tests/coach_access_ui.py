@@ -15,6 +15,10 @@ def ordered(section, *parts):
 ordered(s, "fun Main.coachAccess(session: AccountSession)", "FLAG_SECURE",
         "IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS", "setOnDismissListener",
         "clearScreen()", "main.refreshCoaches()", "dialog.show()")
+ordered(s, 'header.action("×") { dialog.dismiss() }', 'contentDescription = "Close diary access"',
+        'LinearLayout.LayoutParams(px(48), px(48))', 'root.addView(header)', 'root.addView(scroll)',
+        'dialog.setContentView(root)', 'heading.text = title')
+assert 'action("Close")' not in s and 'dialog.setContentView(scroll)' not in s
 ordered(s, "fun clearScreen()", "removeAllViews()")
 ordered(s, "thread {", "runCatching", "main.runOnUiThread", "if (!live()", "result.fold")
 ordered(s, "api.list()", 'action("Refresh")', "reload()")

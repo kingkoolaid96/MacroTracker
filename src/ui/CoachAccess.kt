@@ -18,6 +18,8 @@ private class CoachAccess(private val main: Main, private val api: CoachApi) : V
     private val dialog = Dialog(main)
     private val scroll = ScrollView(main)
     private val content = main.stack()
+    private val header = main.stack(true)
+    private val heading = main.run { header.label("", 20, ink, true) }
     private var generation = 0
 
     fun open() {
@@ -26,7 +28,20 @@ private class CoachAccess(private val main: Main, private val api: CoachApi) : V
         content.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
         content.isSaveFromParentEnabled = false
         scroll.addView(content)
-        dialog.setContentView(scroll)
+        val root = main.stack()
+        header.setBackgroundColor(main.card)
+        header.setPadding(main.px(16), main.px(6), main.px(8), main.px(6))
+        main.run {
+            header.action("×") { dialog.dismiss() }.apply {
+                contentDescription = "Close diary access"
+                textSize = 22f
+                setPadding(0, 0, 0, 0)
+                layoutParams = LinearLayout.LayoutParams(px(48), px(48))
+            }
+        }
+        root.addView(header)
+        root.addView(scroll)
+        dialog.setContentView(root)
         dialog.setCanceledOnTouchOutside(false)
         main.window.decorView.addOnAttachStateChangeListener(this)
         dialog.setOnDismissListener {
@@ -53,10 +68,8 @@ private class CoachAccess(private val main: Main, private val api: CoachApi) : V
 
     private fun screen(title: String, build: LinearLayout.() -> Unit): Unit = main.run {
         clearScreen()
-        content.panel().apply {
-            label(title, 20, ink, true)
-            build()
-        }
+        heading.text = title
+        content.panel().apply(build)
     }
 
     private fun <T> request(work: () -> T, done: (T) -> Unit) {
@@ -76,7 +89,6 @@ private class CoachAccess(private val main: Main, private val api: CoachApi) : V
                                 else -> "Check your connection. Refresh before repeating any change."
                             })
                             action("Reload access") { reload() }
-                            action("Close") { dialog.dismiss() }
                         }
                     }
                 }
@@ -86,11 +98,10 @@ private class CoachAccess(private val main: Main, private val api: CoachApi) : V
 
     private fun reload(): Unit = main.run {
         request({ api.list() }) { links ->
-            screen("Coaching access") {
+            screen("Diary access") {
                 action("Invite a coach") { inviteForm() }
                 action("Enter coach code") { enterCode() }
                 action("Refresh") { reload() }
-                action("Close") { dialog.dismiss() }
                 if (links.isEmpty()) label("No invitations or shared diaries.")
                 for (link in links) linkPanel(link)
             }
