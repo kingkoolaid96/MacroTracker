@@ -1,0 +1,341 @@
+package dev.koolaid.macrotracker.rewrite
+
+import android.app.Dialog
+import android.text.InputType
+import android.view.View
+import android.view.WindowManager
+import android.view.inputmethod.EditorInfo
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import kotlin.concurrent.thread
+import org.json.JSONObject
+
+internal fun Main.accountSettings() {
+    if (accountDialog == null) resumeAccount(AccountPending { it.live() })
+}
+
+internal fun Main.resumeAccount(state: AccountPending<AccountDialog>) {
+    accountDialog = AccountDialog(this, state).also { it.open() }
+}
+
+internal fun Main.retainAccount() = accountDialog?.detach()
+internal fun Main.destroyAccount() { accountDialog?.close() }
+
+private const val WARNING = "Could not confirm server logout. Revoke this session from another device."
+
+private fun revokeIssued(server: String, token: String) {
+    AccountApi(server).call("POST", "/v1/logout", token = token)
+}
+
+private fun discard(context: android.content.Context, server: String, token: String?) {
+    thread {
+        if (token == null || !cleanSession({}, { revokeIssued(server, token) }).remote) {
+            android.os.Handler(context.mainLooper).post {
+                android.widget.Toast.makeText(context, WARNING, android.widget.Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+}
+
+internal class AccountDialog(private val main: Main, private val pending: AccountPending<AccountDialog>) {
+    private val dialog = Dialog(main)
+    private val scroll = ScrollView(main)
+    private val content = main.stack()
+
+    fun open() {
+        dialog.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE)
+        dialog.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        dialog.setCanceledOnTouchOutside(false)
+        content.importantForAutofill = View.IMPORTANT_FOR_AUTOFILL_NO_EXCLUDE_DESCENDANTS
+        scroll.addView(content)
+        dialog.setContentView(scroll)
+        dialog.setOnDismissListener { close() }
+        dialog.show()
+        dialog.window?.setLayout(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+        if (!pending.attach(this)) pending.busy?.let { waiting(it) } ?: restore()
+    }
+
+    fun live() = dialog.isShowing && !main.isDestroyed && !main.isFinishing
+
+    fun detach(): AccountPending<AccountDialog>? {
+        if (!dialog.isShowing) return null
+        pending.detach()
+        release()
+        return pending
+    }
+
+    private fun release() {
+        main.accountDialog = null
+        dialog.setOnDismissListener(null)
+        dialog.dismiss()
+        content.removeAllViews()
+    }
+
+    fun close() {
+        if (main.accountDialog !== this) return
+        pending.close()
+        release()
+    }
+
+    private fun screen(title: String, build: LinearLayout.() -> Unit): Unit = main.run {
+        dialog.setCancelable(true)
+        dialog.currentFocus?.let { hideKeyboard(it) }
+        content.removeAllViews()
+        scroll.scrollTo(0, 0)
+        content.panel().apply {
+            label(title, 20, ink, true)
+            build()
+        }
+    }
+
+    private fun LinearLayout.input(name: String, variation: Int = InputType.TYPE_TEXT_VARIATION_PASSWORD) =
+        with(main) {
+            field(name, number = false).apply {
+                inputType = InputType.TYPE_CLASS_TEXT or variation
+                isSaveEnabled = false
+                imeOptions = imeOptions or EditorInfo.IME_FLAG_NO_PERSONALIZED_LEARNING
+            }
+        }
+
+    private fun chooseServer(notice: String = ""): Unit = main.run {
+        screen("Account") {
+            if (notice.isNotEmpty()) label(notice)
+            label("Optional. No diary sync yet. You can keep logging offline.", 15, dim)
+            label("Only use a server you trust. Its operator can see your credentials and the server can read any data you send.")
+            val address = input("https://server.example", InputType.TYPE_TEXT_VARIATION_URI)
+            action("Use this server", true) {
+                val server = runCatching { AccountApi(address.str()).server }.getOrNull()
+                if (server != null) signIn(server) else address.error = "Enter an HTTPS server without a path, query or credentials."
+            }
+            action("Close") { dialog.dismiss() }
+        }
+    }
+
+    private val vault by lazy { SessionVault(main) }
+
+    private fun restore(): Unit = main.run {
+        runCatching { vault.read() }.fold(
+            { if (it == null) chooseServer() else connected(it) },
+            {
+                screen("Could not read saved sign-in") {
+                    action("Retry") { restore() }
+                    action("Forget saved sign-in") {
+                        screen("Forget on this device?") {
+                            label("This cannot revoke the session on the server. Revoke it from another device.")
+                            action("Forget") {
+                                runCatching { vault.clear() }.fold(
+                                    { chooseServer("Saved sign-in removed.") },
+                                    { toast("Could not remove the saved sign-in. Please retry.") },
+                                )
+                            }
+                            action("Cancel") { dialog.dismiss() }
+                        }
+                    }
+                    action("Close") { dialog.dismiss() }
+                }
+            },
+        )
+    }
+
+    private fun waiting(title: String) {
+        screen(title) {}
+        dialog.setCancelable(false)
+    }
+
+    private fun begin(title: String): Int {
+        waiting(title)
+        return pending.begin(title)
+    }
+
+    private fun <R> request(title: String, work: () -> R, dropped: (Result<R>) -> Unit = {},
+                            done: AccountDialog.(Result<R>) -> Unit) {
+        val ticket = begin(title)
+        thread {
+            val result = runCatching(work)
+            main.runOnUiThread { pending.complete(ticket, { dropped(result) }) { done(result) } }
+        }
+    }
+
+    private fun errorText(error: Throwable) = when ((error as? AccountFailure)?.status) {
+        400 -> "Check the details and try again."
+        401 -> "Access denied. Check your details or log in again."
+        429 -> "Too many attempts. Wait before trying again."
+        else -> "Could not confirm the request. Check the server and your connection."
+    }
+
+    private enum class Form(val title: String, val path: String) {
+        LOGIN("Log in", "/v1/login"),
+        REGISTER("Create account", "/v1/register"),
+        RECOVER("Recover account", "/v1/recover"),
+    }
+
+    private fun signIn(server: String, form: Form = Form.LOGIN, notice: String = ""): Unit = main.run {
+        screen(form.title) {
+            label(server, 16, ink, true)
+            if (notice.isNotEmpty()) label(notice)
+            if (form == Form.RECOVER) label("Resetting your password signs out all devices and replaces your recovery code.")
+            val email = input("Email", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS)
+            val extra = when (form) {
+                Form.REGISTER -> input("Invite code")
+                Form.RECOVER -> input("Recovery code")
+                Form.LOGIN -> null
+            }
+            val password = input(if (form == Form.RECOVER) "New password" else "Password")
+            if (extra != null) label("Use at least 12 characters for your password.", 14, dim)
+            action(form.title, true) {
+                if (email.str().isEmpty() || password.text.isEmpty() || extra?.str()?.isEmpty() == true) {
+                    toast("Fill in all fields")
+                    return@action
+                }
+                if (extra != null && Character.codePointCount(password.text, 0, password.length()) < 12) {
+                    password.error = "Use at least 12 characters"
+                    return@action
+                }
+                val body = JSONObject().put("email", email.str())
+                    .put("password", password.text.toString()).put("device", "Android")
+                if (extra != null) body.put(if (form == Form.REGISTER) "invite" else "code", extra.str())
+                password.text.clear()
+                extra?.text?.clear()
+                val context = main.applicationContext
+                request("Contacting server…", { AccountApi(server).call("POST", form.path, body) },
+                    { result -> result.onSuccess { discard(context, server, it.issuedToken()) } }) { result ->
+                    result.mapCatching { it.signInResult(server, form != Form.LOGIN) }.fold(
+                        { (session, code) -> accept(session, code) },
+                        { error ->
+                            result.onSuccess { discard(context, server, it.issuedToken()) }
+                            signIn(server, form, errorText(error))
+                        },
+                    )
+                }
+            }
+            if (form == Form.LOGIN) {
+                if (AccountPasskeys.available(main)) action("Log in with passkey") {
+                    val ticket = begin("Waiting for passkey…")
+                    val context = main.applicationContext
+                    AccountPasskeys.login(main, server) { result ->
+                        val session = result.getOrNull()
+                        val uncertain = result.exceptionOrNull() is UnconfirmedPasskeyLogout
+                        val dropped = {
+                            if (session != null && session.server == server) discard(context, server, session.token)
+                            else if (uncertain || session != null) discard(context, server, null)
+                        }
+                        pending.complete(ticket, dropped) {
+                            if (session != null && session.server == server) accept(session)
+                            else signIn(server, notice = if (uncertain || session != null) WARNING
+                                else "Passkey login did not finish. Try again or use your password.")
+                        }
+                    }
+                }
+                action(Form.REGISTER.title) { signIn(server, Form.REGISTER) }
+                action(Form.RECOVER.title) { signIn(server, Form.RECOVER) }
+            } else action("Back to login") { signIn(server) }
+            action("Change server") { chooseServer() }
+        }
+    }
+
+    private fun accept(session: AccountSession, code: String? = null): Unit = main.run {
+        val notice = if (runCatching { vault.save(session) }.isSuccess) ""
+            else "Could not save this sign-in. Log out before closing."
+        if (notice.isNotEmpty()) {
+            val context = main.applicationContext
+            pending.onClose = { discard(context, session.server, session.token) }
+        }
+        if (code == null) connected(session, notice) else recovery(session, code, notice)
+    }
+
+    private fun recovery(session: AccountSession, code: String, notice: String): Unit = main.run {
+        pending.remember { recovery(session, code, notice) }
+        screen("Recovery code") {
+            label("Write this down and store it privately. It is shown only once and can reset your password.")
+            label(code, 19, ink, true).apply {
+                typeface = android.graphics.Typeface.MONOSPACE
+                isSaveEnabled = false
+            }
+            action("I saved the code", true) { connected(session, notice) }
+        }
+        dialog.setCancelable(false)
+    }
+
+    private fun connected(session: AccountSession, notice: String = ""): Unit = main.run {
+        pending.remember { connected(session, notice) }
+        screen("Account") {
+            label(session.server, 16, ink, true)
+            label("No diary sync yet.", 14, dim)
+            if (notice.isNotEmpty()) label(notice)
+            if (AccountPasskeys.available(main)) action("Link passkey") {
+                val ticket = begin("Waiting for passkey…")
+                AccountPasskeys.enroll(main, session.server, session.token) { result ->
+                    pending.complete(ticket, {}) {
+                        connected(session, if (result.isSuccess) "Passkey linked." else "Could not confirm passkey setup.")
+                    }
+                }
+            }
+            action("Devices") { devices(session) }
+            action("Log out") { logout(session) }
+            action("Close") { dialog.dismiss() }
+        }
+    }
+
+    private data class Device(val id: String, val name: String, val current: Boolean, val expires: String)
+
+    private fun devices(session: AccountSession) {
+        request("Loading devices…", { AccountApi(session.server).call("GET", "/v1/devices", token = session.token) }) { result ->
+            result.mapCatching { response ->
+                val list = response.getJSONArray("devices")
+                List(list.length()) { index ->
+                    val item = list.getJSONObject(index)
+                    val id = item.getString("id")
+                    require(id.matches(Regex("[A-Za-z0-9_-]+")))
+                    Device(id, item.getString("device"), item.getBoolean("current"), item.getString("expires_at"))
+                }
+            }.onFailure { connected(session, errorText(it)) }.onSuccess { devices -> showDevices(session, devices) }
+        }
+    }
+
+    private fun showDevices(session: AccountSession, devices: List<Device>): Unit = main.run {
+        screen("Devices") {
+            action("Back to account") { connected(session) }
+            if (devices.isEmpty()) label("No active devices")
+            for (device in devices) {
+                label(if (device.current) "This device" else "Other device", 16, ink, true)
+                label(device.name)
+                label("Expires ${device.expires}", 14, dim)
+                if (!device.current) action("Revoke") { revoke(session, device) }
+            }
+        }
+    }
+
+    private fun revoke(session: AccountSession, device: Device): Unit = main.run {
+        screen("Sign out this device?") {
+            label(device.name)
+            label("Expires ${device.expires}", 14, dim)
+            action("Revoke", true) {
+                val id = device.id
+                request("Revoking access…", { AccountApi(session.server).call("DELETE", "/v1/devices/$id", token = session.token) }) {
+                    it.fold({ connected(session, "Device signed out.") }, { e -> connected(session, errorText(e)) })
+                }
+            }
+            action("Cancel") { connected(session) }
+        }
+    }
+
+    private fun logout(session: AccountSession) {
+        pending.onClose = null
+        request("Logging out…", {
+            cleanSession({ vault.clear() }, { revokeIssued(session.server, session.token) })
+        }) { result ->
+            val status = result.getOrNull() ?: Cleanup(false, false)
+            if (!status.local) retryCleanup(session, status.remote)
+            else chooseServer(if (status.remote) "Logged out." else "Logged out here. $WARNING")
+        }
+    }
+
+    private fun retryCleanup(session: AccountSession, remote: Boolean): Unit = main.run {
+        pending.remember { retryCleanup(session, remote) }
+        screen("Could not remove the saved sign-in.") {
+            if (!remote) label(WARNING)
+            action("Retry cleanup", true) { logout(session) }
+        }
+        dialog.setCancelable(false)
+    }
+}

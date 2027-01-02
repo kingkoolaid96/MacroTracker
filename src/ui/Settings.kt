@@ -9,6 +9,7 @@ import android.widget.*
 import java.time.LocalDate
 
 internal fun Main.settings() {
+    page.action("Account") { accountSettings() }
     page.panel().apply {
         label("Appearance", 18, ink, true)
         label(if (palette.night) "Moonmeadow" else "Sunmeadow", 14, dim)

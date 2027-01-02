@@ -62,7 +62,10 @@ class Main : Activity() {
     internal var editorDraft: (() -> EditorDraft)? = null
     internal var barcodeDraft: (() -> String)? = null
 
-    override fun onRetainNonConfigurationInstance() =
+    internal var accountDialog: AccountDialog? = null
+    private class Retained(val draft: ScreenDraft, val pending: AccountPending<AccountDialog>?)
+
+    override fun onRetainNonConfigurationInstance(): Any = Retained(
         ScreenDraft().also {
             pageDraft?.invoke(it)
             macroDraft?.invoke(it)
@@ -71,7 +74,8 @@ class Main : Activity() {
             it.session = account
             it.lastUsda = lastUsda
             it.scroll = (page.parent as? ScrollView)?.scrollY ?: 0
-        } as Any
+        }, retainAccount(),
+    )
 
     lateinit var db: Diary
     lateinit var page: LinearLayout
@@ -230,7 +234,8 @@ class Main : Activity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        restored = lastNonConfigurationInstance as? ScreenDraft
+        val retained = lastNonConfigurationInstance as? Retained
+        restored = retained?.draft
         lastUsda = restored?.lastUsda
         account = restored?.session
         @Suppress("DEPRECATION")
@@ -260,6 +265,7 @@ class Main : Activity() {
             if (draft.layout != null) manageMacros()
         }
         restored = null
+        retained?.pending?.let { resumeAccount(it) }
         checkUpdates(false)
     }
 
@@ -275,6 +281,7 @@ class Main : Activity() {
     }
 
     override fun onDestroy() {
+        destroyAccount()
         activeSearch?.onReady = null
         db.close()
         super.onDestroy()

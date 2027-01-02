@@ -1,25 +1,25 @@
 # MacroTracker II · Coach Mode delivery checklist
 
-Source: `kingkoolaid96/MacroTracker` · `feature/coaching` · [ROADMAP](https://github.com/kingkoolaid96/MacroTracker/blob/e499630e952570a4880cd65bbae1dcb59c23d1d7/docs/coaching/ROADMAP.md) (phase numbers and decision gates) · [SPEC](https://github.com/kingkoolaid96/MacroTracker/blob/e499630e952570a4880cd65bbae1dcb59c23d1d7/docs/coaching/SPEC.md) (section names below). Planned only; no deployment or APK publication authorized.
+Source: `kingkoolaid96/MacroTracker` · `feature/coaching` · [ROADMAP](https://github.com/kingkoolaid96/MacroTracker/blob/e499630e952570a4880cd65bbae1dcb59c23d1d7/docs/coaching/ROADMAP.md) (phase numbers and decision gates) · [SPEC](https://github.com/kingkoolaid96/MacroTracker/blob/e499630e952570a4880cd65bbae1dcb59c23d1d7/docs/coaching/SPEC.md) (section names below). [Phase 1 engineering evidence](PHASE1.md); no deployment or APK publication authorized.
 
 Use synthetic records only. Keep one Android app on `feature/coaching`; version the API contract with MacroTracker-Server. For every check, record build/API revision, fixture, expected vs actual result and test evidence; include device/OS for Android runs. At every phase, cold-start offline without an account and verify local food, weight, goals and history survive restart. Tests are not user acceptance.
 
 ## Before implementation · unresolved decisions
 
-- [ ] Agree on server stack (Go + PostgreSQL proposed) and verified identity recovery flow.
+- [ ] Confirm production recovery policy; the test implementation uses Go, PostgreSQL and a rotating one-time recovery code.
 - [ ] Decide shared offline policy (live authorization for every shared view/edit proposed) and retention after disconnect. Owner offline access and dropping shared data on loss of rights are fixed.
 - [ ] Agree how users resolve competing edits and delete/edit conflicts; no silent overwrite.
 
-## 1. Backend and identity — requires decisions above
+## 1. Backend and identity — [isolated engineering gate](PHASE1.md)
 
 SPEC: Data and trust boundaries; Relationships and rights.
 
-- [ ] Define versioned self-hosted API and migrations; verify fresh creation and upgrade with synthetic data.
-- [ ] Support custom server addresses and HTTPS; verify encrypted storage and backups. Disclose before sync that trusted operators can read records; no end-to-end encryption.
-- [ ] Separate registration from sharing; reject missing, invalid and reused enrollment invites. Enrollment alone grants no shared diary.
-- [ ] Link passkeys and email/password to one account; verify each returns the same identity.
-- [ ] Implement device sessions and sign-out; deny unauthenticated, unrelated and revoked-session requests at the API.
-- [ ] **Gate 1:** Recover on another device via verified recovery; compare account IDs and record ownership, confirm no duplicate account and no access via revoked session.
+- [x] Define versioned self-hosted API and migrations; verify fresh creation and upgrade with synthetic data.
+- [x] Support custom server addresses and HTTPS; verify encrypted storage and backups. Disclose before sync that trusted operators can read records; no end-to-end encryption.
+- [x] Separate registration from sharing; reject missing, invalid and reused enrollment invites. Enrollment alone grants no shared diary.
+- [x] Link passkeys and email/password to one account; verify each returns the same identity.
+- [x] Implement device sessions and sign-out; deny unauthenticated, unrelated and revoked-session requests at the API.
+- [x] **Gate 1:** Recover on another device via verified recovery; compare account IDs and record ownership, confirm no duplicate account and no access via revoked session.
 
 ## 2. Optional personal sync — requires Gate 1; no coaching dependency
 

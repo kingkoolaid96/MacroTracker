@@ -1,5 +1,11 @@
 # Mark II follow-up
 
+## Account follow-ups
+
+- Measure slow Android Keystore reads and writes and move remaining blocking work off the UI thread if needed.
+- Distinguish devices with custom labels and clarify the signed-out state when a session has been remotely revoked.
+- Recheck Credential Manager bundles and cancellation on a physical Android 14+ device with an associated test domain. Confirm recovery code handling after process death separately from rotation.
+
 ## Small issues and polish
 
 - Recheck provider performance on slow networks. Live Open Food Facts has been exercised on Android; successful USDA use was reported by the owner.

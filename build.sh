@@ -19,6 +19,10 @@ java -cp "build/tests.jar:$stdlib:build/json.jar" SearchChecksKt
 for suite in RankingChecksKt SearchUiChecksKt UpdateChecksKt; do
     java -cp "build/tests.jar:$stdlib:build/json.jar" "$suite"
 done
+compile -classpath "$platform:$stdlib:build/json.jar" src/account/*.kt tests/AccountApiChecks.kt tests/AccountPasskeyChecks.kt tests/AccountPendingChecks.kt -d build/account-tests.jar
+for suite in AccountApiChecksKt dev.koolaid.macrotracker.rewrite.AccountPasskeyChecksKt dev.koolaid.macrotracker.rewrite.AccountPendingChecksKt; do
+    java -cp "build/account-tests.jar:$stdlib:build/json.jar:$platform" "$suite"
+done
 mkdir -p build/generated build/rclasses
 "$tools/aapt2" compile --dir res -o build/resources.zip
 "$tools/aapt2" link -I "$platform" --manifest AndroidManifest.xml --java build/generated -o build/unsigned.apk build/resources.zip

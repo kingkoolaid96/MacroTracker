@@ -2,7 +2,7 @@
 
 [Product specification](SPEC.md) · [Server](https://github.com/kingkoolaid96/MacroTracker-Server)
 
-All phases are planned, not shipped. Each checkbox requires evidence, not just code. Use synthetic records throughout. Keep app changes on the coaching branch and version the API contract with the server. Preserve the standalone Android experience at every milestone.
+[Phase 1 passed isolated engineering tests](PHASE1.md). Phases 2–9 remain planned. Nothing has shipped. Each checkbox requires evidence, not just code. Use synthetic records throughout. Keep app changes on the coaching branch and version the API contract with the server. Preserve the standalone Android experience at every milestone.
 
 | Phase | Deliverable | Exit test |
 | --- | --- | --- |
